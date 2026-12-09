@@ -1,5 +1,11 @@
 <template>
-  <div class="grid-1-3col">
+  <div class="calculator-page">
+  <div class="calculator-modes" role="group" aria-label="Calculator mode">
+    <AppButton :aria-pressed="calculatorMode === 'ip'" :variant="calculatorMode === 'ip' ? 'primary' : 'default'" @click="calculatorMode = 'ip'">BACnet/IP & Subnets</AppButton>
+    <AppButton :aria-pressed="calculatorMode === 'mstp'" :variant="calculatorMode === 'mstp' ? 'primary' : 'default'" @click="calculatorMode = 'mstp'">MS/TP Throughput</AppButton>
+  </div>
+  <MstpThroughputSimulator v-show="calculatorMode === 'mstp'" />
+  <div v-show="calculatorMode === 'ip'" class="grid-1-3col">
     <!-- Inputs Sidebar -->
     <div class="glass-card flex-col">
       <h2 class="card-title">
@@ -279,11 +285,13 @@
       </div>
     </div>
   </div>
+  </div>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, watch, inject } from 'vue';
 import TerminalLog from './TerminalLog.vue';
+import MstpThroughputSimulator from './MstpThroughputSimulator.vue';
 import AppButton from './AppButton.vue';
 import AceToggle from './AceToggle.vue';
 import AceSvgDeviceCard from './AceSvgDeviceCard.vue';
@@ -300,6 +308,8 @@ import {
   toBinaryString,
   SubnetDetails
 } from '../lib/subnet';
+
+const calculatorMode = ref<'ip' | 'mstp'>('ip');
 
 // Presets definitions
 const presets = {
@@ -950,3 +960,8 @@ const runSimulation = async (type: 'bcast-a' | 'bcast-b' | 'unicast-a-b' | 'unic
   }
 };
 </script>
+
+<style scoped>
+.calculator-page { display: grid; gap: 1.5rem; }
+.calculator-modes { display: flex; flex-wrap: wrap; gap: .75rem; }
+</style>

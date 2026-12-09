@@ -10,6 +10,7 @@ This is designed for control engineers, network integrators, and building automa
 ## Features
 
 - **Interactive Subnet Calculator:** Compute Network ID, Broadcast IP, usable range, and host count for two devices simultaneously.
+- **MS/TP Throughput Simulator:** In **Calculator → MS/TP Throughput**, tune baud rate, Max Master, default/per-device Max Info Frames, device count and MACs, request/reply sizes, and timing. Assign active pollers, listening token holders, or non-token responders; set each poller's target and offered transactions per second. Live results estimate completed transactions, APDUs, token rotation, average overall/per-poller transaction latency, token wait, unserved demand, and traffic/token/maintenance budgets. Latency assumes uniform arrivals without backlog; overloaded polling shows an unbounded steady-state mean. Includes supervisor, distributed-polling, sparse-MAC, and idle scenarios. These are steady-state planning estimates with immediate replies, not packet captures; the simulator explains its assumptions and exclusions.
 - **Port-Separated BACnet/IP Networks:** Model multiple BACnet/IP network numbers on one IP subnet using distinct UDP ports, with an always-available calculator scenario and advanced planner/diagram controls.
 - **Dynamic Binary Breakdown:** Visualizes IP address structures in binary, highlighting the dividing line between network and host bits.
 - **Verdict & Trap Analyzer:** Automatically identifies misconfigurations, such as:

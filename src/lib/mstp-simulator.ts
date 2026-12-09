@@ -167,6 +167,17 @@ export function generateMstpMacAddresses(managerCount: number, macGap: number): 
   return addresses;
 }
 
+/** Sorted, unique token-holder MACs; caller validates the address range. */
+export function mstpMacGaps(addresses: number[], maxManager: number): MstpMacGap[] {
+  return addresses.map((address, index) => {
+    const next = addresses[(index + 1) % addresses.length];
+    const unused = index === addresses.length - 1
+      ? maxManager - address + next
+      : next - address - 1;
+    return { from: address, to: next, unused: Math.max(0, unused) };
+  });
+}
+
 export function calculateMstpTiming(input: MstpTimingInput): MstpTimingResult {
   const requestedManagerCount = integerInRange(input.managerCount, 1, 128);
   const addresses = generateMstpMacAddresses(requestedManagerCount, input.macGap);
@@ -175,13 +186,7 @@ export function calculateMstpTiming(input: MstpTimingInput): MstpTimingResult {
   const lastAddress = addresses.at(-1) ?? 0;
   const configurationValid = maxManager >= lastAddress;
   const effectiveMaxManager = Math.max(maxManager, lastAddress);
-  const gaps = addresses.map((address, index) => {
-    const next = addresses[(index + 1) % addresses.length];
-    const unused = index === addresses.length - 1
-      ? effectiveMaxManager - address + next
-      : next - address - 1;
-    return { from: address, to: next, unused: Math.max(0, unused) };
-  });
+  const gaps = mstpMacGaps(addresses, effectiveMaxManager);
   const emptyAddresses = effectiveMaxManager + 1 - managerCount;
   const baudRate = Math.max(1, input.baudRate);
   const maxInfoFrames = integerInRange(input.maxInfoFrames, 1, 255);
