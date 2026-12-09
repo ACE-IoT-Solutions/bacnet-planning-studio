@@ -1,4 +1,5 @@
 import type { MstpThroughputInput } from './mstp-throughput';
+import { mstpOfferedRate, mstpPollTargets } from './mstp-traffic';
 
 export interface MstpQueueTiming {
   requestMs: number;
@@ -10,7 +11,12 @@ export interface MstpQueueTiming {
 }
 
 type RequestState = 'waiting' | 'inflight' | 'completed' | 'timedOut';
-interface Request { arrival: number; started: number; state: RequestState }
+interface TargetStats {
+  sourceId: number; targetMac: number;
+  offered: number; completed: number; rejected: number; timedOut: number; pending: number;
+  latencySum: number;
+}
+interface Request { arrival: number; started: number; state: RequestState; target: TargetStats }
 interface Event { time: number; priority: number; sequence: number; run: () => void }
 
 /** Small deterministic event heap: completion wins a tie with its deadline. */
@@ -75,6 +81,7 @@ export function simulateMstpQueue(input: MstpThroughputInput, timing: MstpQueueT
   const queues = new Map(stats.map(stat => [stat.id, { requests: [] as Request[], head: 0, stat }]));
   const managers = input.devices.filter(device => device.role !== 'responder').sort((a, b) => a.mac - b.mac);
   const active = input.devices.filter(device => device.role === 'poller' && device.pollsPerSecond > 0);
+  const targets: TargetStats[] = [];
   function changeWaiting(queue: typeof stats[number], delta: number) {
     queue.queueArea += queue.waiting * (now - queue.lastQueueChange);
     queue.lastQueueChange = now;
@@ -90,19 +97,31 @@ export function simulateMstpQueue(input: MstpThroughputInput, timing: MstpQueueT
     request.state = 'timedOut';
     queue.stat.timedOut++;
     queue.stat.pending--;
+    request.target.timedOut++;
+    request.target.pending--;
   }
   active.forEach((device, index) => {
-    const interval = 1000 / device.pollsPerSecond;
+    const destinations = mstpPollTargets(device, input.devices).map(targetMac => ({
+      sourceId: device.id, targetMac, offered: 0, completed: 0, rejected: 0, timedOut: 0, pending: 0, latencySum: 0
+    }));
+    targets.push(...destinations);
+    if (destinations.length === 0) return;
+    const interval = 1000 / mstpOfferedRate(device, input.devices);
     // Spread pollers over their arrival periods; reproducible without random seeds.
     const phase = (index + 0.5) / active.length;
     function arrive(sequence: number) {
       const queue = queues.get(device.id)!;
+      // Round-robin unicast destinations: each gets the configured per-target
+      // rate, while requests all enter the same initiator's FIFO queue.
+      const target = destinations[sequence % destinations.length];
       queue.stat.offered++;
-      if (queue.stat.waiting >= depthLimit) queue.stat.rejected++;
+      target.offered++;
+      if (queue.stat.waiting >= depthLimit) { queue.stat.rejected++; target.rejected++; }
       else {
-        const request: Request = { arrival: now, started: 0, state: 'waiting' };
+        const request: Request = { arrival: now, started: 0, state: 'waiting', target };
         queue.requests.push(request);
         queue.stat.pending++;
+        target.pending++;
         changeWaiting(queue.stat, 1);
         if (scope === 'transaction') events.add(now + timeoutMs, 1, () => expire(device.id, request));
       }
@@ -135,6 +154,9 @@ export function simulateMstpQueue(input: MstpThroughputInput, timing: MstpQueueT
           request.state = 'completed';
           queue.stat.completed++;
           queue.stat.pending--;
+          request.target.completed++;
+          request.target.pending--;
+          request.target.latencySum += now - request.arrival;
           queue.stat.latencySum += now - request.arrival;
           queue.stat.waitSum += request.started - request.arrival;
         }
@@ -169,6 +191,12 @@ export function simulateMstpQueue(input: MstpThroughputInput, timing: MstpQueueT
     devices.reduce((total, device) => total + device[key], 0);
   const completed = sum('completed');
   return {
+    targets: targets.map(target => ({
+      sourceId: target.sourceId, targetMac: target.targetMac, offered: target.offered,
+      completed: target.completed, rejected: target.rejected, timedOut: target.timedOut, pending: target.pending,
+      completedPerSecond: seconds > 0 ? target.completed / seconds : 0,
+      meanLatencyMs: target.completed > 0 ? target.latencySum / target.completed : null
+    })),
     devices, sampleSeconds: seconds, eventLimitReached, projected: sampleMs < input.durationSeconds * 1000,
     offered: sum('offered'), completed, rejected: sum('rejected'), timedOut: sum('timedOut'),
     pending: sum('pending'), waiting: sum('waiting'), peakDepth: peakTotalWaiting, meanDepth: sum('meanDepth'),

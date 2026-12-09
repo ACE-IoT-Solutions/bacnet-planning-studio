@@ -15,6 +15,7 @@ describe('Calculator modes', () => {
     await modeButtons[1]!.trigger('click');
     expect(wrapper.findComponent(MstpThroughputSimulator).isVisible()).toBe(true);
     expect(ipInput.isVisible()).toBe(false);
+    await wrapper.get('[aria-label="Device 1 polling targets"]').setValue('single');
     await wrapper.get('[aria-label="Device 1 demand per second"]').setValue('5');
     await modeButtons[0]!.trigger('click');
     expect(ipInput.isVisible()).toBe(true);

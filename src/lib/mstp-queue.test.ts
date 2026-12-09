@@ -13,7 +13,13 @@ function input(): MstpThroughputInput {
 const timing: MstpQueueTiming = { requestMs: 2, exchangeCompletionMs: 5, turnaroundMs: 1, tokenFrameMs: 1, maintenanceMs: [0] };
 function assertAccounting(result: ReturnType<typeof simulateMstpQueue>, depthLimit: number) {
   expect(result.offered).toBe(result.completed + result.rejected + result.timedOut + result.pending);
+  for (const target of result.targets) {
+    expect(target.offered).toBe(target.completed + target.rejected + target.timedOut + target.pending);
+  }
   for (const device of result.devices) {
+    const destinations = result.targets.filter(target => target.sourceId === device.id);
+    expect(destinations.reduce((sum, target) => sum + target.offered, 0)).toBe(device.offered);
+    expect(destinations.reduce((sum, target) => sum + target.completed, 0)).toBe(device.completed);
     expect(device.offered).toBe(device.completed + device.rejected + device.timedOut + device.pending);
     expect(device.peakDepth).toBeLessThanOrEqual(depthLimit);
     expect(device.waiting).toBeLessThanOrEqual(device.peakDepth);

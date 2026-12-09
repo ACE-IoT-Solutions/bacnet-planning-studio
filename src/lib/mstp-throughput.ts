@@ -1,5 +1,6 @@
 import { mstpMacGaps } from './mstp-simulator';
 import { simulateMstpQueue } from './mstp-queue';
+import { mstpOfferedRate, mstpPollTargets } from './mstp-traffic';
 
 export type MstpDeviceRole = 'poller' | 'listener' | 'responder';
 export interface MstpTrafficDevice {
@@ -8,6 +9,9 @@ export interface MstpTrafficDevice {
   mac: number;
   role: MstpDeviceRole;
   targetMac: number;
+  /** Defaults to a single target. "all" sends individual requests to every other device. */
+  targetMode?: 'single' | 'all';
+  /** Initiated requests per second per target. */
   pollsPerSecond: number;
   /** null uses the trunk default. */
   maxInfoFrames: number | null;
@@ -69,9 +73,12 @@ export function calculateMstpThroughput(input: MstpThroughputInput) {
     seen.add(device.mac);
     if (device.role !== 'responder') check(device.mac <= input.maxMaster, `${label}: MAC ${device.mac} exceeds Max Master ${input.maxMaster}.`);
     if (device.role === 'poller') {
-      check(inRange(device.pollsPerSecond, 0, 10000), `${label}: polling rate must be 0–10,000 transactions/s.`);
+      check(inRange(device.pollsPerSecond, 0, 10000), `${label}: polling rate must be 0–10,000 requests/s per target.`);
+      check(device.targetMode === undefined || ['single', 'all'].includes(device.targetMode), `${label}: choose a valid polling target mode.`);
       check(device.maxInfoFrames === null || inRange(device.maxInfoFrames, 1, 255, true), `${label}: Max Info Frames override must be 1–255.`);
-      if (input.confirmed && device.pollsPerSecond > 0) {
+      if (device.targetMode === 'all' && device.pollsPerSecond > 0) {
+        check(input.devices.some(other => other.id !== device.id), `${label}: add another device to poll.`);
+      } else if (input.confirmed && device.pollsPerSecond > 0) {
         check(input.devices.some(other => other.id !== device.id && other.mac === device.targetMac), `${label}: choose another configured device as the reply target.`);
       }
     }
@@ -99,6 +106,8 @@ export function calculateMstpThroughput(input: MstpThroughputInput) {
   const accessMs = managers.length * Math.max(turnaroundMs, input.tokenUseDelayMs);
   const overheadMs = tokenMs + accessMs + maintenanceMs;
   const limit = (device: MstpTrafficDevice) => device.maxInfoFrames ?? input.maxInfoFrames;
+  const offeredRates = new Map(input.devices.map(device => [device.id, mstpOfferedRate(device, input.devices)]));
+  const rate = (device: MstpTrafficDevice) => offeredRates.get(device.id)!;
   const framesPerLoadedRotation = active.reduce((sum, device) => sum + limit(device), 0);
   const loadedRotationMs = overheadMs + framesPerLoadedRotation * transactionMs;
   let low = overheadMs;
@@ -107,7 +116,7 @@ export function calculateMstpThroughput(input: MstpThroughputInput) {
   for (let step = 0; step < 80; step += 1) {
     const rotation = (low + high) / 2;
     const budget = overheadMs + active.reduce((sum, device) =>
-      sum + Math.min(limit(device), device.pollsPerSecond * rotation / 1000) * transactionMs, 0);
+      sum + Math.min(limit(device), rate(device) * rotation / 1000) * transactionMs, 0);
     if (budget > rotation) low = rotation;
     else high = rotation;
   }
@@ -118,14 +127,15 @@ export function calculateMstpThroughput(input: MstpThroughputInput) {
   // does not delay completion of the transaction that just finished.
   const exchangeCompletionMs = transactionMs - turnaroundMs;
   const devices = input.devices.map(device => {
-    const offered = device.role === 'poller' ? device.pollsPerSecond : 0;
+    const offered = rate(device);
+    const targetCount = mstpPollTargets(device, input.devices).length;
     const completed = offered > 0 ? Math.min(offered, limit(device) * 1000 / rotationMs) : 0;
     const unmet = Math.max(0, offered - completed);
     const limited = unmet > Math.max(1e-6, offered * 1e-6);
     // Uniform arrival phase, with no pre-existing queue. An overloaded poller
     // has no finite steady-state average; an idle device has no samples.
     const meanLatencyMs = offered > 0 && !limited ? meanTokenWaitMs + exchangeCompletionMs : null;
-    return { id: device.id, offered, completed, unmet, limited, meanLatencyMs };
+    return { id: device.id, targetCount, offered, completed, unmet, limited, meanLatencyMs };
   });
   const offered = devices.reduce((sum, device) => sum + device.offered, 0);
   const completed = devices.reduce((sum, device) => sum + device.completed, 0);

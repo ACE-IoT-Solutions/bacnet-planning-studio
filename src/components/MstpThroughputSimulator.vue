@@ -3,7 +3,7 @@
     <div class="mstp-heading">
       <div><p class="eyebrow">MS/TP CAPACITY PLANNING</p><h2 id="mstp-throughput-title">APDU throughput simulator</h2>
         <p class="field-hint">Tune the trunk, assign device behavior, and estimate how much polling traffic it can carry.</p></div>
-      <label>Scenario<select v-model="preset" @change="loadPreset"><option value="supervisor">One poller, listening controllers</option><option value="distributed">Every device polls</option><option value="sparse">Sparse MACs, busy supervisor</option><option value="quiet">All devices listening</option></select></label>
+      <label>Scenario<select v-model="preset" @change="loadPreset"><option value="supervisor">Supervisor: 1 request/sec per device</option><option value="distributed">Every device polls</option><option value="sparse">Sparse MACs, busy supervisor</option><option value="quiet">All devices listening</option></select></label>
     </div>
 
     <div class="mstp-settings">
@@ -11,7 +11,7 @@
         <label>Baud rate<select v-model.number="settings.baudRate"><option v-for="rate in baudRates" :key="rate" :value="rate">{{ rate.toLocaleString() }} bps</option></select></label>
         <label>Max Master<input v-model.number="settings.maxMaster" type="number" min="0" max="127"></label>
         <label>Default Max Info Frames<input v-model.number="settings.maxInfoFrames" type="number" min="1" max="255"></label>
-        <label>Device count<input :value="devices.length" aria-label="Device count" type="number" min="1" max="128" @change="resizeDevices"></label>
+        <label>Device count (including supervisor)<input :value="devices.length" aria-label="Device count" type="number" min="1" max="128" @change="resizeDevices"></label>
       </div></fieldset>
       <fieldset><legend>Application traffic</legend><div class="mstp-fields">
         <label>Exchange<select v-model="settings.confirmed"><option :value="true">Confirmed request + reply</option><option :value="false">Unconfirmed message</option></select></label>
@@ -33,6 +33,7 @@
     <div v-if="!result.valid" class="mstp-errors" role="alert"><strong>Check the configuration</strong><ul><li v-for="error in result.errors" :key="error">{{ error }}</li></ul></div>
     <div v-else class="mstp-results" aria-live="polite">
       <p class="mstp-status" :class="{ 'mstp-warning': result.limited || result.queue.timedOut > 0 || result.queue.rejected > 0 }">{{ result.limited ? 'Demand exceeds the available token budget for one or more pollers; queues may reject or expire requests.' : result.offered === 0 ? 'Idle application traffic — token maintenance still runs.' : result.queue.timedOut > 0 || result.queue.rejected > 0 ? 'Requests were rejected or timed out with the configured queue settings.' : 'Configured polling demand fits the estimated token budget.' }}</p>
+      <p v-for="poller in allTargetPollers" :key="poller.id" class="mstp-workload" :data-testid="`polling-workload-${poller.id}`">{{ poller.name }}: {{ deviceResult(poller.id)?.targetCount }} targets × {{ number(poller.pollsPerSecond) }} requests/sec/device = <strong>{{ number(deviceResult(poller.id)?.offered ?? 0) }} requests/sec total</strong>. Individual unicast requests share this poller’s queue and token budget.</p>
       <div class="mstp-metrics">
         <div><span>Completed transactions / sec</span><strong data-testid="completed-rate">{{ number(result.queue.completedPerSecond) }}</strong><small>{{ number(result.offered) }} offered / sec</small></div>
         <div><span>Loaded capacity / sec</span><strong>{{ number(result.capacity) }}</strong><small>All enabled pollers continuously backlogged</small></div>
@@ -66,13 +67,13 @@
     </div>
     <div class="mstp-table-wrap"><table class="mstp-device-table">
       <caption class="sr-only">MS/TP device configuration, successful throughput, average completion latency, and finite queue statistics</caption>
-      <thead><tr><th>Device</th><th>MAC</th><th>Behavior</th><th>Target MAC</th><th>Demand / sec</th><th>Info frames / token</th><th>Completed / sec</th><th>Avg completed latency*</th><th>Rejected / timed out</th><th>Queue now / peak</th></tr></thead>
+      <thead><tr><th>Device</th><th>MAC</th><th>Behavior</th><th>Polling targets</th><th>Requests / target / sec</th><th>Info frames / token</th><th>Completed / sec</th><th>Avg completed latency*</th><th>Rejected / timed out</th><th>Queue now / peak</th></tr></thead>
       <tbody><tr v-for="(device, index) in devices" :key="device.id">
-        <td><input v-model="device.name" :aria-label="`Device ${index + 1} name`"></td>
+        <td><input v-model="device.name" :aria-label="`Device ${index + 1} name`"><small v-if="settings.confirmed && result.valid" class="mstp-row-hint">Successful replies: {{ number(incomingReplies.get(device.mac) ?? 0) }}/sec</small></td>
         <td><input v-model.number="device.mac" :aria-label="`Device ${index + 1} MAC`" type="number" min="0" :max="device.role === 'responder' ? 254 : 127"></td>
         <td><select v-model="device.role" :aria-label="`Device ${index + 1} behavior`"><option value="poller">Actively polling</option><option value="listener">Listening (token holder)</option><option value="responder">Responder (no token)</option></select></td>
-        <td><input v-model.number="device.targetMac" :aria-label="`Device ${index + 1} target MAC`" type="number" min="0" max="254" :disabled="device.role !== 'poller' || !settings.confirmed"></td>
-        <td><input v-model.number="device.pollsPerSecond" :aria-label="`Device ${index + 1} demand per second`" type="number" min="0" max="10000" step="0.1" :disabled="device.role !== 'poller'"></td>
+        <td><select v-model="device.targetMode" :aria-label="`Device ${index + 1} polling targets`" :disabled="device.role !== 'poller'"><option value="single">One MAC</option><option value="all">All other devices</option></select><input v-model.number="device.targetMac" :aria-label="`Device ${index + 1} target MAC`" type="number" min="0" max="254" :disabled="device.role !== 'poller' || device.targetMode === 'all'"></td>
+        <td><input v-model.number="device.pollsPerSecond" :aria-label="`Device ${index + 1} demand per second`" type="number" min="0" max="10000" step="0.1" :disabled="device.role !== 'poller'"><small v-if="device.role === 'poller' && result.valid" class="mstp-row-hint">{{ number(deviceResult(device.id)?.offered ?? 0) }} total/sec</small></td>
         <td><input :value="device.maxInfoFrames ?? ''" :placeholder="String(settings.maxInfoFrames)" :aria-label="`Device ${index + 1} Max Info Frames override`" type="number" min="1" max="255" :disabled="device.role !== 'poller'" @input="setOverride(device, $event)"></td>
         <td class="mstp-completed" :class="{ 'mstp-warning': deviceResult(device.id)?.limited }">{{ result.valid ? number(queueDeviceResult(device.id)?.completedPerSecond ?? 0) : '—' }}</td>
         <td class="mstp-device-latency" :class="{ 'mstp-warning': deviceResult(device.id)?.limited }">{{ latency(queueDeviceResult(device.id)?.meanLatencyMs) }}</td>
@@ -80,12 +81,12 @@
         <td class="mstp-queue-stat">{{ result.valid ? `${queueDeviceResult(device.id)?.waiting ?? 0} / ${queueDeviceResult(device.id)?.peakDepth ?? 0}` : '—' }}</td>
       </tr></tbody>
     </table></div>
-    <p class="field-hint">Demand is initiated transactions per second per poller, not point count. A ReadPropertyMultiple exchange may carry many points. Blank Info frames uses the trunk default. Each initiated request uses one frame from that token visit’s budget; immediate replies use neither device’s token budget and bypass the responder’s polling queue. Queue columns count waiting requests; the in-flight request is separate.</p>
+    <p class="field-hint">The rate is initiated requests per second per target, not point count. “All other devices” excludes the poller itself and includes listeners, other pollers, and non-token responders. For example, 20 controllers × 1 request/sec means 20 requests/sec through one supervisor. One request can read several values; set the APDU sizes accordingly, or increase the rate for separate requests. Blank Info frames uses the trunk default. Each initiated request uses one frame from that token visit’s budget; immediate replies use neither device’s token budget and bypass the responder’s polling queue. Queue columns count waiting requests; the in-flight request is separate.</p>
 
     <details class="mstp-assumptions"><summary>How to interpret these estimates</summary>
       <p>One confirmed transaction means one request APDU and one immediate response APDU from the selected target. A reply uses the initiator’s token visit; it does not spend the target’s Info Frames budget. Listening devices can reply. Unconfirmed traffic counts sent messages and does not imply acknowledged delivery.</p>
       <p>The reference calculation assumes steady-state uniform demand. Both models use 8N1 framing, an 8-byte token frame, 10-byte data-frame overhead, and 40-bit turnaround. APDU byte counts include application headers; the configured NPDU header is added to each frame. Reply delay includes turnaround. Token-use delay has a 40-bit minimum. Periodic Poll For Master uses Npoll = 50 and amortized gap scans, following the primer model.</p>
-      <p>*Queue statistics come from a deterministic event simulation with periodic polling arrivals, spread across pollers, initially empty FIFO queues, MAC-ordered token visits, and each poller’s Info Frames limit. Queue depth limits waiting requests per poller; the in-flight request is separate. A full queue rejects the new arrival. Whole-transaction timeout starts at request creation and includes queue wait. Reply-only timeout starts at the last request bit and does not expire queued work; it has no effect on unconfirmed messages. Exact-deadline completions succeed. Expired requests are not retried; late replies still consume the modeled wire time.</p>
+      <p>*Queue statistics come from a deterministic event simulation with periodic polling arrivals, spread across pollers, initially empty FIFO queues, MAC-ordered token visits, and each poller’s Info Frames limit. All-device polling sends individual requests in round-robin MAC order, spaced evenly so each target receives the configured per-target rate. Every target shares the initiator’s one queue and token budget; adding targets does not add token holders beyond the configured devices. Queue depth limits waiting requests per poller; the in-flight request is separate. A full queue rejects the new arrival. Whole-transaction timeout starts at request creation and includes queue wait. Reply-only timeout starts at the last request bit and does not expire queued work; it has no effect on unconfirmed messages. Exact-deadline completions succeed. Expired requests are not retried; late replies still consume the modeled wire time.</p>
       <p>Average latency includes queue and token wait for successful completions only. Failed and pending requests are excluded, so read latency alongside rejection and timeout counts. Samples cover up to 60 seconds or 200,000 events for responsive updates; the actual sample length is shown. Longer requested windows project sample throughput, while queue counts and depths always describe the sample. The rotation budget remains an unconstrained analytical reference and does not incorporate queue limits or deadlines.</p>
       <p>Loaded capacity assumes the currently enabled pollers all have continuous work; it is not a guaranteed rate for every traffic mix. A single token holder uses an approximate virtual-visit maintenance cycle and sends no token to itself.</p>
       <p>Excludes startup discovery, lost tokens, line errors, retries, Reply Postponed, segmentation, extended frames, and unsolicited COV/alarm traffic. Response processing must fit the immediate-reply timing of the actual devices. Configure additional pollers to budget other initiated traffic. The same Max Master is assumed on every token holder.</p>
@@ -106,9 +107,17 @@ const settings = reactive({ baudRate: 38400, maxMaster: 7, maxInfoFrames: 10, co
   usageTimeoutMs: 20, durationSeconds: 60, queueDepth: 100, timeoutMs: 3000, timeoutScope: 'transaction' as 'transaction' | 'reply' });
 let nextId = 0;
 const createDevice = (mac: number): MstpTrafficDevice => ({ id: nextId++, name: mac === 0 ? 'Supervisor' : `Controller ${mac}`,
-  mac, role: mac === 0 ? 'poller' : 'listener', targetMac: mac === 0 ? 1 : 0, pollsPerSecond: mac === 0 ? 20 : 1, maxInfoFrames: null });
+  mac, role: mac === 0 ? 'poller' : 'listener', targetMac: mac === 0 ? 1 : 0, targetMode: mac === 0 ? 'all' : 'single', pollsPerSecond: 1, maxInfoFrames: null });
 const devices = ref<MstpTrafficDevice[]>(Array.from({ length: 8 }, (_, index) => createDevice(index)));
 const result = computed(() => calculateMstpThroughput({ ...settings, devices: devices.value }));
+const allTargetPollers = computed(() => devices.value.filter(device => device.role === 'poller' && device.targetMode === 'all'));
+const incomingReplies = computed(() => {
+  const rates = new Map<number, number>();
+  if (result.value.valid && settings.confirmed) {
+    for (const target of result.value.queue.targets) rates.set(target.targetMac, (rates.get(target.targetMac) ?? 0) + target.completedPerSecond);
+  }
+  return rates;
+});
 const number = (value: number, decimals = 2) => value.toLocaleString(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 const latency = (value: number | null | undefined) => value == null ? '—' : `${number(value)} ms`;
 function queueDeviceResult(id: number) { return result.value.valid ? result.value.queue.devices.find(device => device.id === id) : undefined; }
@@ -136,8 +145,8 @@ function loadPreset() {
     usageTimeoutMs: 20, durationSeconds: 60, queueDepth: 100, timeoutMs: 3000, timeoutScope: 'transaction' as 'transaction' | 'reply' });
   devices.value = Array.from({ length: 8 }, (_, index) => {
     const device = createDevice(preset.value === 'sparse' ? index * 8 : index);
-    if (preset.value === 'sparse') { device.targetMac = index === 0 ? 8 : 0; device.pollsPerSecond = 100; }
-    if (preset.value === 'distributed') { device.role = 'poller'; device.pollsPerSecond = 10; }
+    if (preset.value === 'sparse') { device.targetMode = 'single'; device.targetMac = index === 0 ? 8 : 0; device.pollsPerSecond = 100; }
+    if (preset.value === 'distributed') { device.targetMode = 'single'; device.role = 'poller'; device.pollsPerSecond = 10; }
     if (preset.value === 'quiet') device.role = 'listener';
     return device;
   });
@@ -159,6 +168,9 @@ input, select { width: 100%; box-sizing: border-box; min-width: 0; }
 input:disabled, select:disabled { opacity: .45; }
 summary { cursor: pointer; color: var(--secondary); font-size: .9rem; }
 .mstp-advanced .mstp-fields { margin-top: 1rem; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.mstp-workload { color: var(--text-secondary); font-size: .85rem; line-height: 1.5; }
+.mstp-workload strong { color: var(--primary); }
+.mstp-row-hint { display: block; color: var(--text-muted); font-size: .7rem; margin-top: .35rem; }
 .mstp-actions { display: flex; gap: .5rem; }
 .mstp-table-wrap { overflow-x: auto; border: 1px solid var(--border-color); border-radius: var(--radius-md); }
 .mstp-device-table { border-collapse: collapse; width: 100%; min-width: 1150px; }
