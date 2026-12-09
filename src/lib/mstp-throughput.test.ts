@@ -17,6 +17,18 @@ function simulate(input = config()) {
 }
 
 describe('MS/TP APDU throughput planning', () => {
+  it('does not charge confirmed replies against a listening target’s Max Info Frames', () => {
+    const input = config();
+    input.devices[0].maxInfoFrames = 10;
+    input.devices[1].maxInfoFrames = 1;
+    const one = simulate(input);
+    input.devices[1].maxInfoFrames = 255;
+    const many = simulate(input);
+    expect(many.capacity).toBe(one.capacity);
+    expect(many.rotationMs).toBe(one.rotationMs);
+    expect(many.queue).toEqual(one.queue);
+  });
+
   it('matches a hand-computed confirmed exchange including serial framing and token handoff', () => {
     const result = simulate();
     const bitMs = 1000 / 38400;
@@ -104,6 +116,8 @@ describe('MS/TP APDU throughput planning', () => {
     input.confirmed = false;
     input.responseBytes = NaN;
     input.replyDelayMs = NaN;
+    input.timeoutScope = 'reply';
+    input.timeoutMs = NaN; // reply-only deadlines do not apply to unconfirmed sends
     input.devices[0].targetMac = 254;
     const result = simulate(input);
     expect(result.apdusPerSecond).toBe(result.completed);
@@ -190,6 +204,12 @@ describe('MS/TP APDU throughput planning', () => {
     ['empty input', (input: MstpThroughputInput) => { input.baudRate = Number.NaN; }],
     ['invalid frame limit', (input: MstpThroughputInput) => { input.devices[0].maxInfoFrames = 0; }],
     ['infinite rate', (input: MstpThroughputInput) => { input.devices[0].pollsPerSecond = Infinity; }],
+    ['zero queue depth', (input: MstpThroughputInput) => { input.queueDepth = 0; }],
+    ['fractional queue depth', (input: MstpThroughputInput) => { input.queueDepth = 1.5; }],
+    ['excessive queue depth', (input: MstpThroughputInput) => { input.queueDepth = 1001; }],
+    ['invalid timeout', (input: MstpThroughputInput) => { input.timeoutMs = NaN; }],
+    ['zero timeout', (input: MstpThroughputInput) => { input.timeoutMs = 0; }],
+    ['excessive timeout', (input: MstpThroughputInput) => { input.timeoutMs = 60001; }],
   ])('rejects %s instead of reporting throughput', (_, mutate) => {
     const input = config();
     mutate(input);

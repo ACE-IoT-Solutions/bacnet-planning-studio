@@ -1,4 +1,5 @@
 import { mstpMacGaps } from './mstp-simulator';
+import { simulateMstpQueue } from './mstp-queue';
 
 export type MstpDeviceRole = 'poller' | 'listener' | 'responder';
 export interface MstpTrafficDevice {
@@ -23,6 +24,10 @@ export interface MstpThroughputInput {
   tokenUseDelayMs: number;
   usageTimeoutMs: number;
   durationSeconds: number;
+  /** Maximum waiting requests per poller; excludes the in-flight request. */
+  queueDepth?: number;
+  timeoutMs?: number;
+  timeoutScope?: 'transaction' | 'reply';
   devices: MstpTrafficDevice[];
 }
 
@@ -49,6 +54,11 @@ export function calculateMstpThroughput(input: MstpThroughputInput) {
   check(inRange(input.tokenUseDelayMs, 0, 15), 'Token-use delay must be 0–15 ms.');
   check(inRange(input.usageTimeoutMs, 20, 100), 'PFM timeout must be 20–100 ms.');
   check(inRange(input.durationSeconds, 1, 86400), 'Estimate window must be 1–86,400 seconds.');
+  check(inRange(input.queueDepth ?? 100, 1, 1000, true), 'Queue depth must be an integer from 1 to 1,000 waiting requests per poller.');
+  if (input.timeoutScope !== 'reply' || input.confirmed) {
+    check(inRange(input.timeoutMs ?? 3000, 1, 60000), 'Transaction timeout must be 1–60,000 ms.');
+  }
+  check(input.timeoutScope === undefined || ['transaction', 'reply'].includes(input.timeoutScope), 'Choose a valid timeout scope.');
   check(input.devices.length > 0 && input.devices.length <= 255, 'Configure 1–255 devices.');
   const seen = new Set<number>();
   input.devices.forEach((device, index) => {
@@ -128,8 +138,12 @@ export function calculateMstpThroughput(input: MstpThroughputInput) {
   const capacity = framesPerLoadedRotation * 1000 / loadedRotationMs;
   const trafficMs = completed * transactionMs / 1000 * rotationMs;
   const wireMs = completed * (requestMs + responseMs) / 1000 * rotationMs;
+  const queue = simulateMstpQueue(input, {
+    requestMs, exchangeCompletionMs, turnaroundMs, tokenFrameMs,
+    maintenanceMs: gaps.map(gap => gap.unused / (50 + gap.unused) * (tokenFrameMs + input.usageTimeoutMs))
+  });
   return {
-    valid: true as const, errors, devices, offered, completed, capacity,
+    valid: true as const, errors, devices, offered, completed, capacity, queue,
     limited,
     transactions: completed * input.durationSeconds,
     apdusPerSecond: completed * (input.confirmed ? 2 : 1),

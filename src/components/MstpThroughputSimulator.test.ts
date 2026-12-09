@@ -4,7 +4,32 @@ import { describe, expect, it } from 'vitest';
 import MstpThroughputSimulator from './MstpThroughputSimulator.vue';
 
 describe('Calculator MS/TP throughput simulator', () => {
-  it('shows live average latency and distinguishes idle devices from overloaded queues', async () => {
+  it('applies queue depth and timeout controls to results and validates their ranges', async () => {
+    const wrapper = mount(MstpThroughputSimulator);
+    const count = (id: string) => Number(wrapper.get(`[data-testid="${id}"]`).text().replaceAll(',', ''));
+    await wrapper.get('[aria-label="Device 1 demand per second"]').setValue('1000');
+    await wrapper.get('[aria-label="Queue depth per poller"]').setValue('1');
+    expect(count('queue-peak')).toBe(1);
+    expect(count('queue-rejected')).toBeGreaterThan(0);
+    await wrapper.get('[aria-label="Transaction timeout"]').setValue('1');
+    expect(count('queue-timeouts')).toBeGreaterThan(0);
+    expect(count('completed-rate')).toBe(0);
+    expect(wrapper.get('[data-testid="mean-latency"]').text()).toBe('—');
+    await wrapper.get('[aria-label="Timeout scope"]').setValue('reply');
+    await wrapper.get('[aria-label="Transaction timeout"]').setValue('100');
+    expect(count('queue-timeouts')).toBe(0);
+    expect(count('completed-rate')).toBeGreaterThan(0);
+    await wrapper.get('[aria-label="Queue depth per poller"]').setValue('0');
+    expect(wrapper.get('[role="alert"]').text()).toContain('Queue depth');
+    await wrapper.get('[aria-label="Queue depth per poller"]').setValue('10');
+    await wrapper.get('[aria-label="Transaction timeout"]').setValue('0');
+    expect(wrapper.get('[role="alert"]').text()).toContain('Transaction timeout');
+    await wrapper.get('[aria-label="Transaction timeout"]').setValue('100');
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('shows successful latency and reports bounded queues under overload', async () => {
     const wrapper = mount(MstpThroughputSimulator);
     const mean = () => wrapper.get('[data-testid="mean-latency"]').text();
     expect(mean()).toMatch(/^\d+\.\d{2} ms$/);
@@ -15,12 +40,12 @@ describe('Calculator MS/TP throughput simulator', () => {
     await wrapper.get('[aria-label="Device 1 demand per second"]').setValue('1');
     expect(mean()).not.toBe(initial);
     await wrapper.get('[aria-label="Device 1 demand per second"]').setValue('1000');
-    expect(mean()).toBe('Unbounded');
-    expect(latencyCells()[0]!.text()).toBe('Unbounded');
-    expect(wrapper.text()).toContain('No finite steady-state mean');
+    expect(mean()).toMatch(/^\d[\d,]*\.\d{2} ms$/);
+    expect(latencyCells()[0]!.text()).toBe(mean());
+    expect(Number(wrapper.get('[data-testid="queue-rejected"]').text().replaceAll(',', ''))).toBeGreaterThan(0);
     await wrapper.get('[aria-label="Device 1 demand per second"]').setValue('0');
     expect(mean()).toBe('—');
-    expect(wrapper.text()).toContain('No initiated transactions to average');
+    expect(wrapper.text()).toContain('no successful completions shows —');
     await wrapper.get('[aria-label="Device 2 MAC"]').setValue('0');
     expect(wrapper.find('[data-testid="mean-latency"]').exists()).toBe(false);
     expect(latencyCells().every(cell => cell.text() === '—')).toBe(true);
@@ -30,9 +55,10 @@ describe('Calculator MS/TP throughput simulator', () => {
   it('updates results for device behavior, addresses, count, and polling demand', async () => {
     const wrapper = mount(MstpThroughputSimulator);
     const rate = () => Number(wrapper.get('[data-testid="completed-rate"]').text().replaceAll(',', ''));
-    expect(rate()).toBe(20);
+    expect(rate()).toBeCloseTo(20, 0);
     await wrapper.get('[aria-label="Device 1 demand per second"]').setValue('1000');
-    expect(rate()).toBeGreaterThan(20);
+    expect(rate()).toBeGreaterThan(0);
+    expect(Number(wrapper.get('[data-testid="queue-rejected"]').text().replaceAll(',', ''))).toBeGreaterThan(0);
     expect(wrapper.text()).toContain('Demand exceeds');
     await wrapper.get('[aria-label="Device 2 MAC"]').setValue('0');
     expect(wrapper.get('[role="alert"]').text()).toContain('duplicate MAC');
