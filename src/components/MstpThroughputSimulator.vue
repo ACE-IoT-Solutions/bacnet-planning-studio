@@ -65,14 +65,15 @@
     <div class="mstp-device-heading"><div><h3>Devices & polling demand</h3><p class="field-hint">Listeners still pass the token and answer requests. Responders answer requests without joining the token ring.</p></div>
       <div class="mstp-actions"><AppButton size="sm" @click="setAllRoles('poller')">All polling</AppButton><AppButton size="sm" @click="setAllRoles('listener')">All listening</AppButton></div>
     </div>
-    <div class="mstp-table-wrap"><table class="mstp-device-table">
+    <p class="field-hint">Scroll the table horizontally to see all settings and statistics.</p>
+    <div class="mstp-table-wrap" role="region" aria-label="MS/TP device settings and statistics" tabindex="0"><table class="mstp-device-table">
       <caption class="sr-only">MS/TP device configuration, successful throughput, average completion latency, and finite queue statistics</caption>
       <thead><tr><th>Device</th><th>MAC</th><th>Behavior</th><th>Polling targets</th><th>Requests / target / sec</th><th>Info frames / token</th><th>Completed / sec</th><th>Avg completed latency*</th><th>Rejected / timed out</th><th>Queue now / peak</th></tr></thead>
       <tbody><tr v-for="(device, index) in devices" :key="device.id">
         <td><input v-model="device.name" :aria-label="`Device ${index + 1} name`"><small v-if="settings.confirmed && result.valid" class="mstp-row-hint">Successful replies: {{ number(incomingReplies.get(device.mac) ?? 0) }}/sec</small></td>
         <td><input v-model.number="device.mac" :aria-label="`Device ${index + 1} MAC`" type="number" min="0" :max="device.role === 'responder' ? 254 : 127"></td>
         <td><select v-model="device.role" :aria-label="`Device ${index + 1} behavior`"><option value="poller">Actively polling</option><option value="listener">Listening (token holder)</option><option value="responder">Responder (no token)</option></select></td>
-        <td><select v-model="device.targetMode" :aria-label="`Device ${index + 1} polling targets`" :disabled="device.role !== 'poller'"><option value="single">One MAC</option><option value="all">All other devices</option></select><input v-model.number="device.targetMac" :aria-label="`Device ${index + 1} target MAC`" type="number" min="0" max="254" :disabled="device.role !== 'poller' || device.targetMode === 'all'"></td>
+        <td><div v-if="device.role === 'poller'" class="mstp-target-fields"><select v-model="device.targetMode" :aria-label="`Device ${index + 1} polling targets`"><option value="single">One MAC</option><option value="all">All other devices</option></select><input v-if="device.targetMode !== 'all'" v-model.number="device.targetMac" :aria-label="`Device ${index + 1} target MAC`" type="number" min="0" max="254"></div><span v-else class="mstp-inactive">—</span></td>
         <td><input v-model.number="device.pollsPerSecond" :aria-label="`Device ${index + 1} demand per second`" type="number" min="0" max="10000" step="0.1" :disabled="device.role !== 'poller'"><small v-if="device.role === 'poller' && result.valid" class="mstp-row-hint">{{ number(deviceResult(device.id)?.offered ?? 0) }} total/sec</small></td>
         <td><input :value="device.maxInfoFrames ?? ''" :placeholder="String(settings.maxInfoFrames)" :aria-label="`Device ${index + 1} Max Info Frames override`" type="number" min="1" max="255" :disabled="device.role !== 'poller'" @input="setOverride(device, $event)"></td>
         <td class="mstp-completed" :class="{ 'mstp-warning': deviceResult(device.id)?.limited }">{{ result.valid ? number(queueDeviceResult(device.id)?.completedPerSecond ?? 0) : '—' }}</td>
@@ -154,8 +155,9 @@ function loadPreset() {
 </script>
 
 <style scoped>
-.mstp-calculator { display: grid; gap: 1.3rem; min-width: 0; }
+.mstp-calculator { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.3rem; min-width: 0; }
 .mstp-heading, .mstp-device-heading { display: flex; align-items: start; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.mstp-heading > *, .mstp-device-heading > * { min-width: 0; max-width: 100%; }
 .eyebrow { color: var(--primary); font: 600 .7rem var(--font-mono); letter-spacing: .08em; margin-bottom: .4rem; }
 h2, h3 { font-family: var(--font-heading); margin: 0 0 .4rem; }
 h2 { font-size: 1.4rem; } h3 { font-size: 1rem; }
@@ -171,13 +173,23 @@ summary { cursor: pointer; color: var(--secondary); font-size: .9rem; }
 .mstp-workload { color: var(--text-secondary); font-size: .85rem; line-height: 1.5; }
 .mstp-workload strong { color: var(--primary); }
 .mstp-row-hint { display: block; color: var(--text-muted); font-size: .7rem; margin-top: .35rem; }
-.mstp-actions { display: flex; gap: .5rem; }
-.mstp-table-wrap { overflow-x: auto; border: 1px solid var(--border-color); border-radius: var(--radius-md); }
-.mstp-device-table { border-collapse: collapse; width: 100%; min-width: 1150px; }
-th { text-align: left; color: var(--text-secondary); font-size: .75rem; font-weight: 500; white-space: nowrap; }
-th, td { padding: .6rem; border-bottom: 1px solid var(--border-color); }
-td:first-child { min-width: 140px; } td:nth-child(3) { min-width: 190px; }
-td:nth-child(2), td:nth-child(4), td:nth-child(5), td:nth-child(6) { width: 100px; }
+.mstp-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.mstp-table-wrap { min-width: 0; max-width: 100%; overflow-x: auto; border: 1px solid var(--border-color); border-radius: var(--radius-md); }
+.mstp-table-wrap:focus-visible { outline: 2px solid var(--secondary); outline-offset: 2px; }
+.mstp-device-table { border-collapse: collapse; width: 100%; min-width: 100rem; }
+.mstp-device-table th { text-align: left; color: var(--text-secondary); font-size: .75rem; font-weight: 500; white-space: normal; }
+.mstp-device-table th, .mstp-device-table td { padding: .65rem; border-bottom: 1px solid var(--border-color); vertical-align: middle; }
+.mstp-device-table :is(th, td):nth-child(1) { min-width: 11rem; }
+.mstp-device-table :is(th, td):nth-child(2) { min-width: 5.5rem; }
+.mstp-device-table :is(th, td):nth-child(3) { min-width: 15rem; }
+.mstp-device-table :is(th, td):nth-child(4) { min-width: 12rem; }
+.mstp-device-table :is(th, td):nth-child(5), .mstp-device-table :is(th, td):nth-child(6) { min-width: 8rem; }
+.mstp-device-table :is(th, td):nth-child(n+7) { min-width: 8rem; }
+.mstp-device-table input, .mstp-device-table select { min-height: 2.6rem; padding: .55rem .65rem; font-size: .825rem; }
+.mstp-device-table select { padding-right: 2rem; }
+.mstp-device-table input[type="number"] { min-width: 4.2rem; font-family: var(--font-mono); }
+.mstp-target-fields { display: grid; gap: .45rem; }
+.mstp-inactive { color: var(--text-muted); }
 .mstp-completed { color: var(--secondary); font-family: var(--font-mono); text-align: right; }
 .mstp-queue-stat { font-family: var(--font-mono); text-align: right; white-space: nowrap; }
 .mstp-device-latency { font-family: var(--font-mono); text-align: right; white-space: nowrap; }

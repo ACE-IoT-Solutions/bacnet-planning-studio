@@ -14,7 +14,7 @@ describe('Calculator MS/TP throughput simulator', () => {
     expect(wrapper.find('[role="alert"]').exists()).toBe(false);
     expect(workload()).toContain('20 targets × 1.00 requests/sec/device');
     expect(workload()).toContain('20.00 requests/sec total');
-    expect((wrapper.get('[aria-label="Device 1 target MAC"]').element as HTMLInputElement).disabled).toBe(true);
+    expect(wrapper.find('[aria-label="Device 1 target MAC"]').exists()).toBe(false);
     // Each controller reports successful replies despite initiating no polling.
     expect(wrapper.findAll('tbody tr')[1]!.text()).toContain('Successful replies:');
     await wrapper.get('[aria-label="Device 1 demand per second"]').setValue('2');
