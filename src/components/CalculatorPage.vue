@@ -309,7 +309,7 @@ import {
   SubnetDetails
 } from '../lib/subnet';
 
-const calculatorMode = ref<'ip' | 'mstp'>('ip');
+const calculatorMode = defineModel<'ip' | 'mstp'>('mode', { default: 'ip' });
 
 // Presets definitions
 const presets = {

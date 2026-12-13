@@ -81,7 +81,7 @@
       <NetworkDiagramPage />
     </div>
     <div id="panel-calculator" v-show="activeTab === 'calculator'" class="page-tab" :class="{ active: activeTab === 'calculator' }" role="tabpanel" aria-labelledby="tab-calculator">
-      <CalculatorPage />
+      <CalculatorPage :mode="calculatorMode" @update:mode="setCalculatorMode" />
     </div>
     <div id="panel-primer" v-show="activeTab === 'primer'" class="page-tab" :class="{ active: activeTab === 'primer' }" role="tabpanel" aria-labelledby="tab-primer">
       <PrimerPage />
@@ -132,6 +132,7 @@ interface LogEntry {
 
 type AppTab = 'calculator' | 'primer' | 'planner' | 'diagram' | 'quiz' | 'glossary';
 const activeTab = ref<AppTab>('planner');
+const calculatorMode = ref<'ip' | 'mstp'>('ip');
 const glossaryTarget = ref<string | null>(null);
 const signupVisible = ref(false);
 const advancedBacnetPorts = ref(false);
@@ -143,6 +144,7 @@ const updateTabFromHash = () => {
   const [tab, target] = window.location.hash.replace('#', '').split('/');
   if (tab === 'calculator' || tab === 'primer' || tab === 'planner' || tab === 'diagram' || tab === 'quiz' || tab === 'glossary') {
     activeTab.value = tab;
+    if (tab === 'calculator') calculatorMode.value = target === 'mstp' ? 'mstp' : 'ip';
     glossaryTarget.value = tab === 'glossary' && target ? decodeURIComponent(target) : null;
   } else {
     // Default to current tab if invalid or empty hash
@@ -153,8 +155,14 @@ const updateTabFromHash = () => {
 // Set hash when activeTab is clicked
 const setActiveTab = (tab: AppTab) => {
   activeTab.value = tab;
+  if (tab === 'calculator') calculatorMode.value = 'ip';
   glossaryTarget.value = null;
   window.location.hash = tab;
+};
+
+const setCalculatorMode = (mode: 'ip' | 'mstp') => {
+  calculatorMode.value = mode;
+  window.location.hash = `calculator/${mode === 'ip' ? 'subnet' : 'mstp'}`;
 };
 
 const openGlossary = (term: string) => {

@@ -1,6 +1,8 @@
 # MS/TP throughput simulator
 
-Open **Calculator → MS/TP Throughput**. The supervisor preset models an external supervisor entering through one MS/TP router and polling every other configured station once per second. Device count includes routers. Scenario selection replaces the current device and scheduler configuration.
+Open **Calculator → MS/TP Throughput**, or link directly to `#calculator/mstp`. The subnet calculator has its own `#calculator/subnet` route; `#calculator` opens the default subnet view. Switching modes updates browser history without resetting either calculator's inputs.
+
+The supervisor preset models an external supervisor entering through one MS/TP router and polling every other configured station once per second. Device count includes routers. Scenario selection replaces the current device and scheduler configuration.
 
 ## Independent request schedulers
 

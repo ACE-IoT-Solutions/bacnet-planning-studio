@@ -34,8 +34,13 @@
     },
     {
       "id": "subnet-calculation-and-simulation",
-      "route": "./#calculator",
+      "route": "./#calculator/subnet",
       "supports": ["IPv4-subnet-calculation", "BACnet-IP-UDP-ports", "BBMD-discovery", "unicast-path-simulation"]
+    },
+    {
+      "id": "mstp-throughput-simulation",
+      "route": "./#calculator/mstp",
+      "supports": ["request-schedulers", "router-load", "token-budgets", "queue-statistics", "latency-estimates", "discovery-traffic"]
     },
     {
       "id": "learning",
