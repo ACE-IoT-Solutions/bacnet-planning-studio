@@ -1,9 +1,11 @@
 import { calculateMstpThroughput, type MstpThroughputInput } from './mstp-throughput';
 import type { MstpScheduler } from './mstp-schedulers';
+import { validateDeviceProfiles, type DeviceTimingProfile } from './device-timing';
+import { createArc156Settings, type Arc156Settings } from './serial-timing';
 
 export interface MstpConfig {
   format: 'bacnet-studio-mstp';
-  version: 1;
+  version: 2;
   title: string;
   input: MstpThroughputInput & { schedulers: MstpScheduler[] };
 }
@@ -32,18 +34,45 @@ function id(value: unknown): number {
   if (!Number.isSafeInteger(n) || n < 0) throw new Error('Configuration IDs must be nonnegative integers.');
   return n;
 }
+function parseProfiles(raw: unknown): DeviceTimingProfile[] | undefined {
+  if (raw === undefined) return undefined;
+  if (!Array.isArray(raw) || raw.length > 1000) throw new Error('Choose at most 1,000 device profiles.');
+  return raw.map(value => {
+    const p = object(value);
+    if (!Array.isArray(p.protocols) || !Array.isArray(p.records)) throw new Error('Invalid timing profile.');
+    return { id: text(p.id), vendor: text(p.vendor), model: text(p.model), source: text(p.source, 2000), notes: text(p.notes, 4000),
+      protocols: p.protocols.map(v => choice(v, ['mstp', 'arc156'] as const)), records: p.records.map(value => {
+        const r = object(value);
+        if (!Array.isArray(r.samplesMs) || r.samplesMs.length > 10000) throw new Error('Timing records accept at most 10,000 samples.');
+        return { id: text(r.id), service: choice(r.service, ['read-property', 'read-property-multiple', 'who-is', 'write-property'] as const),
+          protocol: choice(r.protocol, ['mstp', 'arc156'] as const), evidence: choice(r.evidence, ['specified', 'observed', 'estimate'] as const),
+          basis: choice(r.basis, ['processing', 'packet-timestamps', 'transaction', 'protocol-limit'] as const), valueMs: r.valueMs === null ? null : number(r.valueMs), samplesMs: r.samplesMs.map(number),
+          source: text(r.source, 2000), notes: text(r.notes, 4000), firmware: text(r.firmware), sampleDate: text(r.sampleDate) };
+      }) };
+  });
+}
+function parseArc156(raw: unknown): Arc156Settings {
+  if (raw === undefined) return createArc156Settings();
+  const a = object(raw);
+  if (!Array.isArray(a.reconfigurations) || a.reconfigurations.length > 1000) throw new Error('Invalid reconfiguration schedule.');
+  return { turnaroundMs: number(a.turnaroundMs), linkTimeoutMs: number(a.linkTimeoutMs), unresponsiveEvery: number(a.unresponsiveEvery),
+    reconfigurations: a.reconfigurations.map(raw => { const e = object(raw); return { id: id(e.id), startSeconds: number(e.startSeconds), durationSeconds: number(e.durationSeconds), reason: text(e.reason) }; }) };
+}
 /** Build an allowlisted object, then validate protocol constraints before replacing live state. */
-export function parseMstpConfig(raw: unknown): MstpConfig {
+export function parseMstpConfig(raw: unknown, options: { draft?: boolean } = {}): MstpConfig {
   const file = object(raw);
-  if (file.format !== 'bacnet-studio-mstp' || file.version !== 1) throw new Error('Choose a BACnet Studio MS/TP configuration (version 1).');
+  if (file.format !== 'bacnet-studio-mstp' || ![1, 2].includes(file.version as number)) throw new Error('Choose a BACnet Studio serial-trunk configuration (version 1 or 2).');
   const source = object(file.input);
-  if (!Array.isArray(source.devices) || source.devices.length < 1 || source.devices.length > 128 || !Array.isArray(source.schedulers)) throw new Error('The configuration needs 1–128 stations and a scheduler list.');
+  if (!Array.isArray(source.devices) || source.devices.length < (options.draft ? 0 : 1) || source.devices.length > 128 || !Array.isArray(source.schedulers)) throw new Error('The configuration needs 1–128 stations and a scheduler list.');
   const devices = source.devices.map(raw => {
     const d = object(raw);
     return { id: id(d.id), name: text(d.name), mac: number(d.mac), kind: choice(d.kind ?? 'device', ['device', 'router'] as const),
       role: choice(d.role, ['poller', 'listener', 'responder'] as const), targetMac: number(d.targetMac),
       targetMode: choice(d.targetMode ?? 'single', ['single', 'all'] as const), pollsPerSecond: number(d.pollsPerSecond),
-      maxInfoFrames: d.maxInfoFrames === null ? null : number(d.maxInfoFrames) };
+      maxInfoFrames: d.maxInfoFrames === null ? null : number(d.maxInfoFrames),
+      profileId: d.profileId === undefined ? undefined : text(d.profileId), timingRecordId: d.timingRecordId === undefined ? undefined : text(d.timingRecordId),
+      timingStatistic: d.timingStatistic === undefined ? undefined : choice(d.timingStatistic, ['reported', 'minimum', 'maximum', 'mean', 'median'] as const),
+      responseDelayMs: d.responseDelayMs === undefined || d.responseDelayMs === null ? null : number(d.responseDelayMs) };
   });
   if (new Set(devices.map(d => d.id)).size !== devices.length) throw new Error('Device IDs must be unique.');
   const schedulers = source.schedulers.map(raw => {
@@ -56,14 +85,16 @@ export function parseMstpConfig(raw: unknown): MstpConfig {
       requestBytes: number(s.requestBytes), responseBytes: number(s.responseBytes),
       routedNpduBytes: number(s.routedNpduBytes ?? 12), externalReplyDelayMs: number(s.externalReplyDelayMs ?? 10) };
   });
-  const input = { baudRate: number(source.baudRate), maxMaster: number(source.maxMaster), maxInfoFrames: number(source.maxInfoFrames),
+  const deviceProfiles = parseProfiles(source.deviceProfiles);
+  if (deviceProfiles && !options.draft) { const errors = validateDeviceProfiles(deviceProfiles); if (errors.length) throw new Error(errors.join(' ')); }
+  const input = { protocol: choice(source.protocol ?? 'mstp', ['mstp', 'arc156'] as const), arc156: parseArc156(source.arc156), deviceProfiles,
+    replyStartTimeoutMs: number(source.replyStartTimeoutMs ?? 255), baudRate: number(source.baudRate), maxMaster: number(source.maxMaster), maxInfoFrames: number(source.maxInfoFrames),
     confirmed: boolean(source.confirmed), requestBytes: number(source.requestBytes), responseBytes: number(source.responseBytes),
     npduBytes: number(source.npduBytes), replyDelayMs: number(source.replyDelayMs), tokenUseDelayMs: number(source.tokenUseDelayMs),
     usageTimeoutMs: number(source.usageTimeoutMs), durationSeconds: number(source.durationSeconds), queueDepth: number(source.queueDepth ?? 100),
     timeoutMs: number(source.timeoutMs ?? 3000), timeoutScope: choice(source.timeoutScope ?? 'transaction', ['transaction', 'reply'] as const), devices, schedulers };
-  const result = calculateMstpThroughput(input);
-  if (!result.valid) throw new Error(result.errors.join(' '));
-  return { format: 'bacnet-studio-mstp', version: 1, title: text(file.title, 160), input };
+  if (!options.draft) { const result = calculateMstpThroughput(input); if (!result.valid) throw new Error(result.errors.join(' ')); }
+  return { format: 'bacnet-studio-mstp', version: 2, title: text(file.title, 160), input };
 }
 export function mstpFilename(title: string) {
   return title.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase().slice(0, 80) || 'mstp-simulation';

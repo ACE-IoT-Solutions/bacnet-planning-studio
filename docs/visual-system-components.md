@@ -23,7 +23,7 @@ Header and footer logos use the supplied light/dark-background SVG assets. Do no
 
 ## MS/TP request-flow appearance
 
-The Sankey is a product-specific visualization, not a component prescribed by ACE. Its ribbon fills are defined in `app-theme.css` as blends of canonical slate, lime, danger, and warning roles with the panel surface. Neutral ribbons use slate; completions use a lime accent; failures and pending work use soft fills with semantic outlines. Labels retain the standard text color. This avoids using dark text-oriented status colors as large tinted areas. Canonical token values remain unchanged. Product fill variables are recalculated in nested theme scopes so PDF appearance can differ from the page theme. PDF capture preserves the resolved fills and outlines.
+The Sankey is a product-specific visualization, not a component prescribed by ACE. Its ribbon fills are defined in `app-theme.css` as blends of canonical slate, lime, danger, and warning roles with the panel surface. Neutral ribbons use slate; completions use a lime accent; failure ribbons and pending work use soft fills with semantic outlines, while failure endpoint bars use the solid danger token. Labels retain the standard text color. This avoids using dark text-oriented status colors as large tinted areas. Canonical token values remain unchanged. Product fill variables are recalculated in nested theme scopes so PDF appearance can differ from the page theme. PDF capture preserves the resolved fills and outlines.
 
 ## Audit findings and changes
 

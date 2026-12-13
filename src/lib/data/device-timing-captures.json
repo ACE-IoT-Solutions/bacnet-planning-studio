@@ -1,0 +1,665 @@
+[
+  {
+    "capture": "cimetrics_mstp.pcap",
+    "sha256": "2bdee288fb36dc4dd1a249a468f0811ef4d64aa77a3648897385695a6248437e",
+    "basis": "packet-timestamps",
+    "ambiguousRequestsExcluded": 0,
+    "pairs": [
+      {
+        "requestFrame": 648,
+        "responseFrame": 649,
+        "mac": 99,
+        "service": "12",
+        "elapsedMs": 219.978,
+        "replyDataBytes": 339
+      },
+      {
+        "requestFrame": 984,
+        "responseFrame": 985,
+        "mac": 99,
+        "service": "12",
+        "elapsedMs": 32.755,
+        "replyDataBytes": 38
+      },
+      {
+        "requestFrame": 1288,
+        "responseFrame": 1289,
+        "mac": 99,
+        "service": "12",
+        "elapsedMs": 24.998,
+        "replyDataBytes": 27
+      },
+      {
+        "requestFrame": 1553,
+        "responseFrame": 1554,
+        "mac": 99,
+        "service": "12",
+        "elapsedMs": 28.001,
+        "replyDataBytes": 32
+      }
+    ],
+    "stats": [
+      {
+        "mac": 99,
+        "vendorIds": [
+          "7"
+        ],
+        "service": "12",
+        "samplesMs": [
+          219.978,
+          32.755,
+          24.998,
+          28.001
+        ],
+        "minimumMs": 24.998,
+        "maximumMs": 219.978,
+        "meanMs": 76.433,
+        "medianMs": 30.378
+      }
+    ]
+  },
+  {
+    "capture": "BACnet-MSTP-SNAP-Mixed.cap",
+    "sha256": "72003d0d4852941a44cf10fe48bc27e461a20a31f808a9de4505f64bdb5c843c",
+    "basis": "packet-timestamps",
+    "ambiguousRequestsExcluded": 0,
+    "pairs": [
+      {
+        "requestFrame": 1634,
+        "responseFrame": 1635,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 6.033,
+        "replyDataBytes": 29
+      },
+      {
+        "requestFrame": 1649,
+        "responseFrame": 1650,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 16.086,
+        "replyDataBytes": 43
+      },
+      {
+        "requestFrame": 1658,
+        "responseFrame": 1659,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 0.161,
+        "replyDataBytes": 26
+      },
+      {
+        "requestFrame": 1665,
+        "responseFrame": 1666,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 0.105,
+        "replyDataBytes": 26
+      },
+      {
+        "requestFrame": 1673,
+        "responseFrame": 1675,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 24.572,
+        "replyDataBytes": 54
+      },
+      {
+        "requestFrame": 1681,
+        "responseFrame": 1683,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 10.916,
+        "replyDataBytes": 27
+      },
+      {
+        "requestFrame": 1689,
+        "responseFrame": 1691,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 23.956,
+        "replyDataBytes": 35
+      },
+      {
+        "requestFrame": 1697,
+        "responseFrame": 1699,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 10.448,
+        "replyDataBytes": 32
+      },
+      {
+        "requestFrame": 1705,
+        "responseFrame": 1707,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 20.005,
+        "replyDataBytes": 29
+      },
+      {
+        "requestFrame": 1713,
+        "responseFrame": 1715,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 20.034,
+        "replyDataBytes": 43
+      },
+      {
+        "requestFrame": 1721,
+        "responseFrame": 1723,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 22.503,
+        "replyDataBytes": 26
+      },
+      {
+        "requestFrame": 1729,
+        "responseFrame": 1731,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 18.589,
+        "replyDataBytes": 26
+      },
+      {
+        "requestFrame": 1737,
+        "responseFrame": 1739,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 5.327,
+        "replyDataBytes": 32
+      },
+      {
+        "requestFrame": 1746,
+        "responseFrame": 1747,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 0.119,
+        "replyDataBytes": 31
+      },
+      {
+        "requestFrame": 1754,
+        "responseFrame": 1755,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 0.125,
+        "replyDataBytes": 28
+      },
+      {
+        "requestFrame": 1762,
+        "responseFrame": 1763,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 0.121,
+        "replyDataBytes": 31
+      },
+      {
+        "requestFrame": 1777,
+        "responseFrame": 1778,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 0.158,
+        "replyDataBytes": 31
+      },
+      {
+        "requestFrame": 1810,
+        "responseFrame": 1811,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 0.117,
+        "replyDataBytes": 31
+      },
+      {
+        "requestFrame": 1841,
+        "responseFrame": 1843,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 5.208,
+        "replyDataBytes": 31
+      },
+      {
+        "requestFrame": 1876,
+        "responseFrame": 1877,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 0.089,
+        "replyDataBytes": 31
+      },
+      {
+        "requestFrame": 1886,
+        "responseFrame": 1888,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 15.997,
+        "replyDataBytes": 31
+      },
+      {
+        "requestFrame": 1893,
+        "responseFrame": 1895,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 19.929,
+        "replyDataBytes": 31
+      },
+      {
+        "requestFrame": 1900,
+        "responseFrame": 1902,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 27.86,
+        "replyDataBytes": 31
+      },
+      {
+        "requestFrame": 1907,
+        "responseFrame": 1909,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 15.95,
+        "replyDataBytes": 31
+      },
+      {
+        "requestFrame": 1914,
+        "responseFrame": 1916,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 3.598,
+        "replyDataBytes": 31
+      },
+      {
+        "requestFrame": 1922,
+        "responseFrame": 1923,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 0.124,
+        "replyDataBytes": 26
+      },
+      {
+        "requestFrame": 1929,
+        "responseFrame": 1931,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 21.528,
+        "replyDataBytes": 26
+      },
+      {
+        "requestFrame": 1937,
+        "responseFrame": 1939,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 13.71,
+        "replyDataBytes": 27
+      },
+      {
+        "requestFrame": 1945,
+        "responseFrame": 1947,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 6.316,
+        "replyDataBytes": 26
+      },
+      {
+        "requestFrame": 1958,
+        "responseFrame": 1960,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 15.941,
+        "replyDataBytes": 24
+      },
+      {
+        "requestFrame": 1966,
+        "responseFrame": 1968,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 5.183,
+        "replyDataBytes": 26
+      }
+    ],
+    "stats": [
+      {
+        "mac": 114,
+        "vendorIds": [
+          "260"
+        ],
+        "service": "12",
+        "samplesMs": [
+          6.033,
+          16.086,
+          0.161,
+          0.105,
+          24.572,
+          10.916,
+          23.956,
+          10.448,
+          20.005,
+          20.034,
+          22.503,
+          18.589,
+          5.327,
+          0.119,
+          0.125,
+          0.121,
+          0.158,
+          0.117,
+          5.208,
+          0.089,
+          15.997,
+          19.929,
+          27.86,
+          15.95,
+          3.598,
+          0.124,
+          21.528,
+          13.71,
+          6.316,
+          15.941,
+          5.183
+        ],
+        "minimumMs": 0.089,
+        "maximumMs": 27.86,
+        "meanMs": 10.671225806451613,
+        "medianMs": 10.448
+      }
+    ]
+  },
+  {
+    "capture": "BACnetIP-MSTP-Mix.cap",
+    "sha256": "0c4bfd74c3d55f92f7c2fd05631acee76e2796ea000a07140decf58cee7d46a7",
+    "basis": "packet-timestamps",
+    "ambiguousRequestsExcluded": 0,
+    "pairs": [
+      {
+        "requestFrame": 1894,
+        "responseFrame": 1896,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 4.909,
+        "replyDataBytes": 29
+      },
+      {
+        "requestFrame": 1902,
+        "responseFrame": 1904,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 15.966,
+        "replyDataBytes": 43
+      },
+      {
+        "requestFrame": 1911,
+        "responseFrame": 1912,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 0.117,
+        "replyDataBytes": 26
+      },
+      {
+        "requestFrame": 1919,
+        "responseFrame": 1920,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 0.118,
+        "replyDataBytes": 26
+      },
+      {
+        "requestFrame": 1926,
+        "responseFrame": 1928,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 16.035,
+        "replyDataBytes": 54
+      },
+      {
+        "requestFrame": 1935,
+        "responseFrame": 1936,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 0.152,
+        "replyDataBytes": 27
+      },
+      {
+        "requestFrame": 1942,
+        "responseFrame": 1943,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 0.119,
+        "replyDataBytes": 35
+      },
+      {
+        "requestFrame": 1950,
+        "responseFrame": 1952,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 1.91,
+        "replyDataBytes": 32
+      },
+      {
+        "requestFrame": 1966,
+        "responseFrame": 1968,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 15.984,
+        "replyDataBytes": 29
+      },
+      {
+        "requestFrame": 1982,
+        "responseFrame": 1984,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 16.018,
+        "replyDataBytes": 43
+      },
+      {
+        "requestFrame": 1999,
+        "responseFrame": 2000,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 0.121,
+        "replyDataBytes": 26
+      },
+      {
+        "requestFrame": 2015,
+        "responseFrame": 2016,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 0.098,
+        "replyDataBytes": 26
+      },
+      {
+        "requestFrame": 2030,
+        "responseFrame": 2032,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 9.988,
+        "replyDataBytes": 32
+      },
+      {
+        "requestFrame": 2046,
+        "responseFrame": 2047,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 0.122,
+        "replyDataBytes": 31
+      },
+      {
+        "requestFrame": 2067,
+        "responseFrame": 2068,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 0.107,
+        "replyDataBytes": 28
+      },
+      {
+        "requestFrame": 2100,
+        "responseFrame": 2102,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 16.001,
+        "replyDataBytes": 31
+      },
+      {
+        "requestFrame": 2113,
+        "responseFrame": 2115,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 15.933,
+        "replyDataBytes": 31
+      },
+      {
+        "requestFrame": 2120,
+        "responseFrame": 2122,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 15.981,
+        "replyDataBytes": 31
+      },
+      {
+        "requestFrame": 2127,
+        "responseFrame": 2129,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 21.573,
+        "replyDataBytes": 31
+      },
+      {
+        "requestFrame": 2138,
+        "responseFrame": 2139,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 0.119,
+        "replyDataBytes": 31
+      },
+      {
+        "requestFrame": 2144,
+        "responseFrame": 2145,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 0.11,
+        "replyDataBytes": 31
+      },
+      {
+        "requestFrame": 2151,
+        "responseFrame": 2153,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 15.984,
+        "replyDataBytes": 31
+      },
+      {
+        "requestFrame": 2159,
+        "responseFrame": 2160,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 10.19,
+        "replyDataBytes": 31
+      },
+      {
+        "requestFrame": 2165,
+        "responseFrame": 2167,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 15.962,
+        "replyDataBytes": 31
+      },
+      {
+        "requestFrame": 2172,
+        "responseFrame": 2174,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 15.98,
+        "replyDataBytes": 31
+      },
+      {
+        "requestFrame": 2180,
+        "responseFrame": 2181,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 0.155,
+        "replyDataBytes": 26
+      },
+      {
+        "requestFrame": 2186,
+        "responseFrame": 2188,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 7.555,
+        "replyDataBytes": 26
+      },
+      {
+        "requestFrame": 2193,
+        "responseFrame": 2195,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 15.38,
+        "replyDataBytes": 27
+      },
+      {
+        "requestFrame": 2201,
+        "responseFrame": 2202,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 5.08,
+        "replyDataBytes": 26
+      },
+      {
+        "requestFrame": 2235,
+        "responseFrame": 2237,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 16.518,
+        "replyDataBytes": 24
+      },
+      {
+        "requestFrame": 2251,
+        "responseFrame": 2253,
+        "mac": 114,
+        "service": "12",
+        "elapsedMs": 18.567,
+        "replyDataBytes": 26
+      }
+    ],
+    "stats": [
+      {
+        "mac": 114,
+        "vendorIds": [
+          "260"
+        ],
+        "service": "12",
+        "samplesMs": [
+          4.909,
+          15.966,
+          0.117,
+          0.118,
+          16.035,
+          0.152,
+          0.119,
+          1.91,
+          15.984,
+          16.018,
+          0.121,
+          0.098,
+          9.988,
+          0.122,
+          0.107,
+          16.001,
+          15.933,
+          15.981,
+          21.573,
+          0.119,
+          0.11,
+          15.984,
+          10.19,
+          15.962,
+          15.98,
+          0.155,
+          7.555,
+          15.38,
+          5.08,
+          16.518,
+          18.567
+        ],
+        "minimumMs": 0.098,
+        "maximumMs": 21.573,
+        "meanMs": 8.801677419354839,
+        "medianMs": 9.988
+      }
+    ]
+  }
+]

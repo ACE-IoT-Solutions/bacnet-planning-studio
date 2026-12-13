@@ -5,6 +5,7 @@ dist/
 scratch/
 *.xml
 *.py
+!scripts/survey-device-captures.py
 *.state
 # CocoIndex Code (ccc)
 /.cocoindex_code/

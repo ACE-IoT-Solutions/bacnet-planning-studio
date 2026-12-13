@@ -3,6 +3,7 @@ import { mstpFlow } from './mstp-flow';
 import { MSTP_SERVICES } from './mstp-schedulers';
 import type { MstpConfig } from './mstp-config';
 import type { MstpDiagramImage } from './mstp-diagram-image';
+import { responseTiming, timingStatistics } from './device-timing';
 
 /** Pair a full-size capture of the current chart with paginated, themed report details. */
 export async function createMstpPdf(config: MstpConfig, diagram: MstpDiagramImage) {
@@ -11,6 +12,7 @@ export async function createMstpPdf(config: MstpConfig, diagram: MstpDiagramImag
   const { jsPDF } = await import('jspdf');
   const pdf = new jsPDF({ unit: 'pt', format: 'a4', compress: true });
   const input = config.input, q = result.queue;
+  const arc = input.protocol === 'arc156', protocol = arc ? 'ARC156' : 'MS/TP';
   const width = pdf.internal.pageSize.getWidth(), bottom = 790;
   let y = 48;
   const n = (value: number | null, digits = 2) => value === null ? 'N/A' : value.toLocaleString('en-US', { maximumFractionDigits: digits });
@@ -52,7 +54,7 @@ export async function createMstpPdf(config: MstpConfig, diagram: MstpDiagramImag
   page();
   line('BACnet Studio by ACE IoT', 11, true);
   line(config.title || 'MS/TP simulation', 20, true);
-  line(`Generated ${new Date().toISOString()} | MS/TP planning report`, 9);
+  line(`Generated ${new Date().toISOString()} | ${protocol} planning report`, 9);
   line(`Sample: ${n(q.sampleSeconds)} seconds, initially empty. Estimate window: ${n(input.durationSeconds)} seconds.`, 10);
   line(q.eventLimitReached ? 'Sample shortened by the 200,000-event budget; sustained behavior may differ.' : q.projected ? 'Longer-window totals project the sample completion rate.' : 'Counts below describe this sample.');
   const failed = q.scheduled.rejected + q.scheduled.timedOut;
@@ -65,9 +67,14 @@ export async function createMstpPdf(config: MstpConfig, diagram: MstpDiagramImag
   heading(`${scopeLabel}: diagram outcome counts`);
   for (const outcome of flow.outcomes) line(`${outcome.label}: ${outcome.count}`);
   page(); heading('Trunk and queue configuration');
-  line(`${input.baudRate} baud | Max Master ${input.maxMaster} | default Max Info Frames ${input.maxInfoFrames} | ${input.devices.length} stations`);
+  line(arc ? `${input.baudRate} bits/sec | one data packet per token | ${input.devices.length} stations` : `${input.baudRate} baud | Max Master ${input.maxMaster} | default Max Info Frames ${input.maxInfoFrames} | ${input.devices.length} stations`);
   line(`Queue limit ${input.queueDepth ?? 100} waiting/station; timeout ${input.timeoutMs ?? 3000} ms (${input.timeoutScope ?? 'transaction'} scope).`);
-  line(`NPDU ${input.npduBytes} bytes; processing ${input.replyDelayMs} ms; token-use ${input.tokenUseDelayMs} ms; PFM timeout ${input.usageTimeoutMs} ms.`);
+  line(`NPDU ${input.npduBytes} bytes; default processing ${input.replyDelayMs} ms.`);
+  if (arc) {
+    line(`ARC156 turnaround ${input.arc156!.turnaroundMs} ms; link timeout ${input.arc156!.linkTimeoutMs} ms; unresponsive recipient every ${input.arc156!.unresponsiveEvery || 'none'} directed packets.`);
+    line(`Observed rotation mean ${n(q.rotation.meanMs)} ms, maximum ${n(q.rotation.maxMs)} ms; ${q.reconfiguration.events} reconfiguration events, ${n(q.reconfiguration.downtimeMs / 1000)} seconds scheduled outage. Rotation includes outages.`);
+    for (const e of input.arc156!.reconfigurations) line(`Reconfiguration at ${e.startSeconds}s for ${e.durationSeconds}s: ${e.reason}`, 9);
+  } else line(`Token-use ${input.tokenUseDelayMs} ms; PFM timeout ${input.usageTimeoutMs} ms; reply-start link timeout ${input.replyStartTimeoutMs ?? 255} ms.`);
   heading('Request schedulers');
   if (!input.schedulers.length) line('None.');
   for (const s of input.schedulers) {
@@ -76,7 +83,7 @@ export async function createMstpPdf(config: MstpConfig, diagram: MstpDiagramImag
     const stats = q.schedulers.find(d => d.id === String(s.id));
     heading(`${s.name || 'Unnamed scheduler'} (${s.enabled ? 'enabled' : 'disabled'})`);
     line(`${MSTP_SERVICES[s.service].label} | source ${s.sourceEndpoint === 'external' ? 'externally routed via ' : ''}${source?.name ?? 'unavailable'} (MAC ${source?.mac ?? '?'})`);
-    line(`Destination: ${s.service === 'who-is' ? 'global broadcast, MAC 255' : s.targetMode === 'all' ? 'all other stations' : `${s.targetMode === 'external' ? 'externally routed via ' : ''}${target?.name ?? 'unavailable'} (MAC ${s.targetMac})`}`);
+    line(`Destination: ${s.service === 'who-is' ? `global broadcast, MAC ${arc ? 0 : 255}` : s.targetMode === 'all' ? 'all other stations' : `${s.targetMode === 'external' ? 'externally routed via ' : ''}${target?.name ?? 'unavailable'} (MAC ${s.targetMac})`}`);
     line(`Interval ${s.intervalSeconds}s ${s.service === 'who-is' ? 'per broadcast' : 'per target'}; start ${s.startSeconds}s; runs ${s.runs ?? 'continuous'}; APDU ${s.requestBytes}/${s.responseBytes} request/response bytes.`);
     if (s.sourceEndpoint === 'external' || s.targetMode === 'external') line(`Routed NPDU estimate ${s.routedNpduBytes ?? 12} bytes; external reply delay ${s.targetMode === 'external' ? s.externalReplyDelayMs ?? 10 : 0} ms.`);
     if (stats && s.service === 'who-is') line(`I-Am: ${stats.discovery.sent}/${stats.discovery.expected} sent/expected; ${stats.discovery.rejected} rejected; ${stats.discovery.timedOut} expired; ${stats.discovery.pending} pending.`);
@@ -85,20 +92,35 @@ export async function createMstpPdf(config: MstpConfig, diagram: MstpDiagramImag
   heading('Devices and router load');
   for (const d of input.devices) {
     const stats = q.devices.find(s => s.id === d.id)!;
-    line(`${d.name} | MAC ${d.mac} | ${d.kind ?? 'device'} | ${d.role} | Info Frames ${d.maxInfoFrames ?? `default (${input.maxInfoFrames})`}`, 10, true);
+    line(`${d.name} | MAC ${d.mac} | ${d.kind ?? 'device'} | ${d.role} | Info Frames ${arc ? '1 (fixed)' : d.maxInfoFrames ?? `default (${input.maxInfoFrames})`}`, 10, true);
     line(`Work: ${stats.completed}/${stats.offered} completed/offered; ${stats.rejected} rejected; ${stats.timedOut} expired. Waiting ${stats.waiting}, peak ${stats.peakDepth}, mean ${n(stats.meanDepth)}; mean latency ${n(stats.meanLatencyMs)} ms; I-Am sent ${stats.iamSent}.`, 9);
     if (d.kind === 'router') line(`External ingress ${stats.router.ingressCompleted}/${stats.router.ingressOffered} completed/offered; egress ${stats.router.egressForwarded} forwarded; forwarding in flight ${stats.router.forwardingInFlight}, peak ${stats.router.peakForwarding}, mean ${n(stats.router.meanForwarding)}.`, 9);
+    const p = input.deviceProfiles?.find(p => p.id === d.profileId);
+    const rp = responseTiming(input, d, 'read-property'), rpm = responseTiming(input, d, 'read-property-multiple');
+    line(`Timing: ${p ? `${p.vendor} ${p.model}` : 'unassigned / default'}; ${d.timingStatistic ?? 'reported'}; ReadProperty ${n(rp.delayMs)} ms${rp.fallback ? ' (trunk default)' : ''}; RPM ${n(rpm.delayMs)} ms${rpm.fallback ? ' (trunk default)' : ''}${d.responseDelayMs === null || d.responseDelayMs === undefined ? '' : '; manual override'}.`, 9);
+    if (arc) line(`Response packets: ${stats.responses.offered} queued/offered, ${stats.responses.sent} sent, ${stats.responses.rejected} queue rejected, ${stats.responses.waiting} waiting. Link timeouts: ${stats.linkTimeouts}.`, 9);
     y += 5;
   }
+  const usedProfiles = input.deviceProfiles?.filter(p => input.devices.some(d => d.profileId === p.id)) ?? [];
+  if (usedProfiles.length) heading('Device timing evidence');
+  for (const p of usedProfiles) {
+    heading(`${p.vendor} - ${p.model}`); line(p.notes, 9); line(`Product source: ${p.source}`, 9);
+    if (!p.records.length) line('No verified service timing; the trunk processing default applies.', 9);
+    for (const r of p.records) {
+      const values = timingStatistics(r);
+      line(`${r.service} / ${r.protocol}: ${r.evidence}, ${r.basis}. Reported ${n(r.valueMs)} ms; ${values.count} samples; min ${n(values.minimum)}, max ${n(values.maximum)}, mean ${n(values.mean)}, median ${n(values.median)} ms.`, 9);
+      line(`Firmware/scope: ${r.firmware || 'unreported'}; date: ${r.sampleDate || 'unreported'}. ${r.notes}`, 9); line(`Evidence: ${r.source || 'none'}`, 9);
+    }
+  }
   heading('Model limits and interpretation');
-  line('Planning estimates, not a hardware measurement. Max Info Frames limits initiated traffic on each token visit. Immediate confirmed replies bypass the responder queue and token budget. Who-Is completes when sent; each other token holder queues its own I-Am. Non-token responders require a discovery proxy, which is not modeled.');
+  line(arc ? 'ARC156: one packet per token visit. Confirmed replies queue at their responder and consume its token visit; application processing does not hold the token. Reply queue overflow leaves the initiator awaiting its application deadline. ARCNET link acknowledgments are not BACnet application replies. Scheduled reconfigurations pause dispatch at the next safe boundary, while arrivals/deadlines continue; membership stays fixed. Link-timer presets are scaled generic ARCNET approximations, not ALC implementation guarantees.' : 'Planning estimates, not a hardware measurement. Max Info Frames limits initiated traffic on each token visit. Immediate confirmed replies bypass the responder queue and token budget. Who-Is completes when sent; each other token holder queues its own I-Am. Non-token responders require a discovery proxy, which is not modeled.');
   line('Queue limits exclude in-flight work. Whole-transaction deadlines include queue wait; reply-only deadlines begin after the last request bit. Expiry cannot interrupt bytes or external forwarding already in progress. Each work item has one outcome; wire frames are counted independently.');
-  line('Includes 8N1 framing, data/token overhead, turnaround, and amortized PFM scans. APDU and routed NPDU sizes are editable estimates. Segmentation, retries, CRC faults, lost tokens, proxy discovery, Reply Postponed, external bandwidth and concurrency are excluded. External reply processing is constrained to the immediate-reply model.');
+  line(`${arc ? 'Includes 11-bit information symbols, control exchanges and one-packet token visits; no PFM scans.' : 'Includes 8N1 framing, data/token overhead, turnaround, and amortized PFM scans.'} APDU and routed NPDU sizes are editable estimates. Segmentation, retries, electrical faults, exact reconfiguration bursts, proxy discovery, Reply Postponed, external bandwidth and concurrency are excluded. Mean/median require samples of an applicable processing record; reference-only packet timestamps cannot silently become processing latency.`);
   line('Download the companion JSON configuration to restore and recompute the simulation. PDF results are a snapshot; future simulator versions may change estimates.');
   for (let i = 1; i <= pdf.getNumberOfPages(); i++) {
     pdf.setPage(i); pdf.setFontSize(8); pdf.setTextColor(diagram.muted);
-    pdf.text(`BACnet Studio | MS/TP report | ${i} / ${pdf.getNumberOfPages()}`, 40, pdf.internal.pageSize.getHeight() - 18);
+    pdf.text(`BACnet Studio | ${protocol} report | ${i} / ${pdf.getNumberOfPages()}`, 40, pdf.internal.pageSize.getHeight() - 18);
   }
-  pdf.setProperties({ title: config.title || 'MS/TP simulation', author: 'ACE IoT', subject: 'MS/TP configuration and sampled simulation results' });
+  pdf.setProperties({ title: config.title || `${protocol} simulation`, author: 'ACE IoT', subject: `${protocol} configuration and sampled simulation results` });
   return pdf;
 }

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { mount } from '@vue/test-utils';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import MstpThroughputSimulator from './MstpThroughputSimulator.vue';
 import NumberField from './primer/PrimerNumberField.vue';
 
@@ -8,6 +8,13 @@ function required(wrapper: ReturnType<typeof mount>, label: string) {
   return wrapper.findAllComponents(NumberField).find(field => field.props('label') === label)!.get('input');
 }
 const metricNumber = (wrapper: ReturnType<typeof mount>, id: string) => Number(wrapper.get(`[data-testid="${id}"]`).text().replaceAll(',', ''));
+
+beforeEach(() => {
+  Object.defineProperty(HTMLDialogElement.prototype, 'close', { configurable: true, value: vi.fn() });
+  const values = new Map<string, string>();
+  vi.stubGlobal('localStorage', { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => values.set(key, value) });
+});
+afterEach(() => vi.unstubAllGlobals());
 
 describe('MS/TP scheduler and router calculator', () => {
   it('keeps the one-request/sec/device default and allows multiple typed schedules with finite runs', async () => {
@@ -87,6 +94,36 @@ describe('MS/TP scheduler and router calculator', () => {
     await wrapper.get('[aria-label="Device 2 MAC"]').setValue('0');
     expect(wrapper.get('[role="alert"]').text()).toContain('duplicate MAC');
     expect(wrapper.find('[data-testid="completed-rate"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+});
+
+describe('Serial configuration persistence', () => {
+  it('restores the full browser draft and can reset to empty or default without losing the library', async () => {
+    let wrapper = mount(MstpThroughputSimulator);
+    await wrapper.get('[aria-label="Simulation name"]').setValue('Saved trunk');
+    await wrapper.get('[aria-label="Trunk protocol"]').setValue('arc156');
+    await wrapper.findAll('button').find(b => b.text() === 'Add bus reconfiguration')!.trigger('click');
+    await wrapper.get('[aria-label="Device 2 timing profile"]').setValue('alc-m0320');
+    await wrapper.findAll('button').find(b => b.text() === 'Add device profile')!.trigger('click');
+    await wrapper.findAll('label').find(label => label.text() === 'Vendor')!.get('input').setValue('Commissioning vendor');
+    wrapper.unmount(); // flush pending autosave
+    wrapper = mount(MstpThroughputSimulator);
+    expect(wrapper.get('[aria-label="Simulation name"]').element).toHaveProperty('value', 'Saved trunk');
+    expect(wrapper.get('[aria-label="Trunk protocol"]').element).toHaveProperty('value', 'arc156');
+    expect(wrapper.get('[aria-label="Reconfiguration 1 duration"]').element).toHaveProperty('value', '3');
+    expect(wrapper.get('[aria-label="Device 2 timing profile"]').element).toHaveProperty('value', 'alc-m0320');
+    const profiles = wrapper.findAll('[aria-label="Library profile"] option').length;
+    await wrapper.findAll('button').find(b => b.text() === 'Start with an empty trunk')!.trigger('click');
+    expect(wrapper.get('[aria-label="Device count"]').element).toHaveProperty('value', '0');
+    expect(wrapper.findAll('.scheduler-card')).toHaveLength(0);
+    wrapper.unmount(); wrapper = mount(MstpThroughputSimulator);
+    expect(wrapper.get('[aria-label="Device count"]').element).toHaveProperty('value', '0');
+    await wrapper.findAll('button').find(b => b.text() === 'Restore default scenario')!.trigger('click');
+    expect(wrapper.get('[aria-label="Trunk protocol"]').element).toHaveProperty('value', 'mstp');
+    expect(wrapper.get('[aria-label="Device count"]').element).toHaveProperty('value', '8');
+    expect(wrapper.findAll('[aria-label="Library profile"] option')).toHaveLength(profiles);
+    expect(wrapper.get('[aria-label="Library profile"]').text()).toContain('Commissioning vendor');
     wrapper.unmount();
   });
 });

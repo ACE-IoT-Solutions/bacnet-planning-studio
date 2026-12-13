@@ -54,8 +54,9 @@ export function mstpFlowGraph(queue: MstpQueue, input: MstpThroughputInput, scop
     edge(queued, rejected, t.rejected, 'bad'); edge(queued, expiredWaiting, t.expiredWaiting, 'bad'); edge(queued, pendingWaiting, t.waiting, 'warning');
     const externalTarget = scheduler?.targetMode === 'external' && t.service !== 'i-am';
     const target = input.devices.find(d => d.mac === t.targetMac);
-    const destKey = externalTarget ? `remote-${t.targetMac}` : t.targetMac === 255 ? 'broadcast' : allNodes || target?.kind === 'router' ? `target-${t.targetMac}` : 'target-devices';
-    const destination = node(destKey, externalTarget ? `External via ${target?.name ?? t.targetMac}` : t.targetMac === 255 ? 'Global broadcast' : allNodes || target?.kind === 'router' ? `${target?.name ?? 'Station'} (MAC ${t.targetMac})` : 'MS/TP devices', 2);
+    const broadcast = t.targetMac === (input.protocol === 'arc156' ? 0 : 255);
+    const destKey = externalTarget ? `remote-${t.targetMac}` : broadcast ? 'broadcast' : allNodes || target?.kind === 'router' ? `target-${t.targetMac}` : 'target-devices';
+    const destination = node(destKey, externalTarget ? `External via ${target?.name ?? t.targetMac}` : broadcast ? 'Global broadcast' : allNodes || target?.kind === 'router' ? `${target?.name ?? 'Station'} (MAC ${t.targetMac})` : input.protocol === 'arc156' ? 'ARC156 devices' : 'MS/TP devices', 2);
     const completed = node('completed', 'Completed', 3, 'good');
     const expiredFlight = node('expiredFlight', 'Expired in flight', 3, 'bad');
     const pendingFlight = node('pendingFlight', 'Pending in flight', 3, 'warning');

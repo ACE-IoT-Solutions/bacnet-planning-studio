@@ -18,6 +18,7 @@
     <div class="flow-labels"><div v-for="item in flow.outcomes" :key="item.key" :data-tone="item.tone"><strong>{{ item.count.toLocaleString() }}</strong><span>{{ item.label }}</span><small>{{ flow.offered ? (item.count / flow.offered * 100).toFixed(1) : '0.0' }}%</small></div></div>
     <table class="sr-only"><caption>{{ description }}</caption><thead><tr><th>Outcome</th><th>Count</th></tr></thead><tbody><tr v-for="item in flow.outcomes" :key="item.key"><th>{{ item.label }}</th><td>{{ item.count }}</td></tr></tbody></table>
     <p>Queues combine local and external demand at each source station. Queue-node counts are arrivals, including rejected work. Failures branch off where they occur. Each item has one outcome. In-flight expiry does not stop wire traffic or external forwarding. Who-Is completes when sent; I-Am outcomes are tracked separately. Scroll the chart to inspect large views.</p>
+    <p v-if="queue.protocol === 'arc156'">ARC156 reply packets queue at their responder. A lost reply remains pending at the initiator until its application deadline, then appears as in-flight expiry. Response queue rejections are shown separately in device statistics.</p>
   </section>
 </template>
 <script setup lang="ts">
@@ -55,7 +56,7 @@ path.warning { fill: var(--app-flow-pending-fill); stroke: var(--ace-warning-bor
 path:hover { stroke-width: 1.25; stroke-opacity: 1; }
 g rect { fill: var(--ace-secondary); }
 g.good rect { fill: var(--ace-primary); stroke: var(--ace-primary-border); }
-g.bad rect { fill: var(--app-flow-failed-fill); stroke: var(--ace-danger-border); }
+g.bad rect { fill: var(--ace-danger); stroke: var(--ace-danger-border); }
 g.warning rect { fill: var(--app-flow-pending-fill); stroke: var(--ace-warning-border); }
 .flow-labels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: .6rem; }
 .flow-labels > div { display: grid; grid-template-columns: auto 1fr auto; align-items: baseline; gap: .5rem; font-size: .8rem; color: var(--ace-text); padding: .35rem .5rem; border-left: 3px solid var(--ace-primary-border); background: var(--ace-bg-panel); }

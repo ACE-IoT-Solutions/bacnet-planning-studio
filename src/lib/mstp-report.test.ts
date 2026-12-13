@@ -33,7 +33,7 @@ describe('MS/TP configuration and report', () => {
     expect(mstpFilename('../../Campus trunk / A')).toBe('campus-trunk-a');
   });
   it('rejects incompatible files and invalid topology before any state replacement', () => {
-    expect(() => parseMstpConfig({ ...fixture(), version: 2 })).toThrow('version 1');
+    expect(() => parseMstpConfig({ ...fixture(), version: 3 })).toThrow('version 1 or 2');
     const duplicate = fixture(); duplicate.input.devices[1].id = 0;
     expect(() => parseMstpConfig(duplicate)).toThrow('unique');
     const mac = fixture(); mac.input.devices[1].mac = 0;

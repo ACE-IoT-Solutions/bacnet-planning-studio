@@ -1,8 +1,34 @@
-# MS/TP throughput simulator
+# Serial-trunk throughput simulator (MS/TP and ARC156)
 
 Open **Calculator → MS/TP Throughput**, or link directly to `#calculator/mstp`. The subnet calculator has its own `#calculator/subnet` route; `#calculator` opens the default subnet view. Switching modes updates browser history without resetting either calculator's inputs.
 
 The supervisor preset models an external supervisor entering through one MS/TP router and polling every other configured station once per second. Device count includes routers. Scenario selection replaces the current device and scheduler configuration.
+
+## Browser persistence and reset
+
+The calculator automatically saves trunk settings, devices, schedulers, timing profiles, and the simulation name in `ace-serial-trunk-simulation-v2` local storage. It restores the draft on reload, including empty or temporarily invalid topology while editing. Incomplete numeric edits retain the last serializable draft. If browser storage is blocked or full, a status message directs you to the downloadable configuration.
+
+**Reset configuration** offers the default eight-station supervisor scenario or an empty trunk. Both replace the saved browser draft and retain the device timing library. An empty trunk needs a station before it can simulate; use Add router or the device-count field. Configuration downloads still require a valid topology.
+
+## Device timing library and presets
+
+Open **Device timing library** to inspect or edit vendor/model identity, link support, and per-service timing records. Records distinguish vendor-reported values, observed samples, and planning estimates, with firmware, dates, source, and conditions. Assign a profile in a device row's **Response profile & timing** section. Automatic selection finds the first applicable processing record for each service; selecting an explicit record restricts application to that record. A manual processing override takes precedence. Missing or inapplicable statistics use the displayed trunk default.
+
+The sample minimum, maximum, mean, and median come only from the selected cohort. Packet-timestamp, end-to-end, and protocol-limit records remain reference-only. A WriteProperty figure cannot silently become a ReadProperty delay. The initial survey includes thirteen profiles, two approximate historical vendor-reported read values, a service-specific write value, and three public capture cohorts. See the [survey, sources, and reproducible capture analysis](device-timing-survey.md).
+
+Timing presets offer minimum and maximum modeled link timers, an explicitly labeled arithmetic range midpoint, or mean/median from each assigned profile. The latter choices do not invent statistics where samples are absent. ASHRAE link-timer limits, controller processing latency, and application deadlines are separate concepts.
+
+## ARC156
+
+Choose **ALC ARC156** in the protocol selector. The model uses 156.25 kb/s and one data packet per token visit, including every application response. The source passes its token after the link exchange; responder processing runs while the token continues circulating. The response then shares its responder's finite FIFO queue with local requests and I-Am. Max Master, PFM scanning, and per-device Max Info Frames are MS/TP concepts and do not govern this mode.
+
+ARC156 addresses are 1–255; 0 is broadcast. The ALC network model allows at most 99 controllers across its logical ring. Physical segments still have separate repeater/length/node limits modeled in Diagram Builder. A non-token responder is not supported in ARC156 because it cannot send application replies. Packet sizes use a conservative unsegmented payload limit and estimated framing overhead.
+
+Token rotation statistics come from simulated visits, including outages. Per-device sent-packet rates include request, reply, and I-Am packets; successful initiated-work latency excludes physical reply jobs. Response queue rejections and link timeouts are shown separately. A full response queue drops that response and leaves the origin request waiting for its application deadline. These response losses appear as in-flight expiration in the request-flow chart when that deadline is reached.
+
+Schedule reconfiguration start times and durations, with a three-second starting estimate from the ALC guide. Intervals pause token use at the next safe dispatch boundary; existing frames are not electrically interrupted. Arrivals, processing, queue limits and application deadlines keep running. Overlapping intervals merge for downtime accounting. Membership is fixed: this models bus unavailability/rebuild effects, not the detailed electrical reconfiguration state machine or individual node departure/rejoin. Mean/maximum observed token rotation includes these pauses.
+
+A deterministic unresponsive-recipient setting can make every Nth directed packet attempt fail its buffer enquiry. No application packet is transmitted on that attempt; the link waits its configured short response timeout and passes the token. The application request still has its separate deadline. No hardware retry, invoke-ID concurrency cap, collision, or vendor-specific recovery algorithm is simulated. Generic ARCNET link presets are explicitly scaled approximations, not promised ALC timings.
 
 ## Independent request schedulers
 
@@ -29,7 +55,7 @@ Routed NPDU overhead is an adjustable estimate because address encodings vary. E
 
 ## Save, restore, and PDF reports
 
-Name the simulation and choose **Save configuration** to download a versioned `.mstp.json` file. It includes all trunk/timing/queue settings, device and router configuration, and every scheduler (including disabled ones). **Restore configuration** validates the file and its topology before replacing the current setup. Invalid or incompatible files leave the current simulation intact. Restore accepts files up to 2 MB. Results are recomputed from the saved inputs; the file does not embed historic simulation results.
+Name the simulation and choose **Save configuration** to download a versioned `.mstp.json` file (current schema 2; schema 1 imports migrate to MS/TP defaults). It includes all trunk/timing/queue settings, device and router configuration, and every scheduler (including disabled ones). **Restore configuration** validates the file and its topology before replacing the current setup. Invalid or incompatible files leave the current simulation intact. Restore accepts files up to 2 MB. Results are recomputed from the saved inputs; the file does not embed historic simulation results.
 
 **Export PDF** opens the same light/print or dark appearance chooser used by Diagram Builder. The first page captures the on-page request-flow diagram with its current traffic selection and node detail, including its labels, theme colors, ribbon opacity, and full height. This drawing-sized page preserves readability rather than shrinking a tall diagram onto A4. The following A4 pages use the selected theme and include configuration, sampled request/latency statistics, searchable outcome counts, scheduler results, device queues, router forwarding statistics, and model limits. The report freezes the configuration when export starts and paginates long station lists. A PDF is a result snapshot; use the JSON file to resume editing. Estimates may change as future simulator versions improve the model.
 

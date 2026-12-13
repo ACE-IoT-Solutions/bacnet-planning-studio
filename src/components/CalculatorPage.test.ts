@@ -1,9 +1,15 @@
 // @vitest-environment jsdom
 import { mount } from '@vue/test-utils';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import CalculatorPage from './CalculatorPage.vue';
 import MstpThroughputSimulator from './MstpThroughputSimulator.vue';
 import NumberField from './primer/PrimerNumberField.vue';
+
+beforeEach(() => {
+  const values = new Map<string, string>();
+  vi.stubGlobal('localStorage', { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => values.set(key, value) });
+});
+afterEach(() => vi.unstubAllGlobals());
 
 describe('Calculator modes', () => {
   it('preserves subnet and MS/TP inputs while switching calculators', async () => {

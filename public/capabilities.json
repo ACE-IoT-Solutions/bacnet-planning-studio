@@ -40,9 +40,9 @@
     {
       "id": "mstp-throughput-simulation",
       "route": "./#calculator/mstp",
-      "supports": ["request-schedulers", "router-load", "token-budgets", "queue-statistics", "latency-estimates", "discovery-traffic", "request-flow-diagram"],
-      "imports": ["mstp-config-json-v1"],
-      "exports": ["mstp-config-json-v1", "pdf"]
+      "supports": ["request-schedulers", "router-load", "token-budgets", "queue-statistics", "latency-estimates", "discovery-traffic", "request-flow-diagram", "ARC156-reconfiguration", "device-timing-library", "timing-presets", "browser-autosave", "reset-default-or-empty"],
+      "imports": ["mstp-config-json-v1", "mstp-config-json-v2"],
+      "exports": ["mstp-config-json-v2", "pdf"]
     },
     {
       "id": "learning",

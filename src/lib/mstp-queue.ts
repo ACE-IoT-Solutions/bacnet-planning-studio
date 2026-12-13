@@ -1,5 +1,7 @@
 import type { MstpThroughputInput } from './mstp-throughput';
 import { mstpStreams, mstpServiceTiming, type MstpStream } from './mstp-schedulers';
+import { responseTiming } from './device-timing';
+import { arc156PacketMs, reconfigurationWindows } from './serial-timing';
 
 export interface MstpQueueTiming {
   requestMs: number;
@@ -18,7 +20,7 @@ interface TargetStats {
   waiting: number; inFlight: number;
   latencySum: number; waitSum: number;
 }
-interface Request { arrival: number; started: number; state: RequestState; target: TargetStats; stream: MstpStream; timing: ReturnType<typeof mstpServiceTiming> }
+interface Request { arrival: number; started: number; state: RequestState; target: TargetStats; stream: MstpStream; timing: ReturnType<typeof mstpServiceTiming>; replyTo?: Request }
 interface Event { time: number; priority: number; sequence: number; run: () => void }
 
 /** Small deterministic event heap: completion wins a tie with its deadline. */
@@ -26,6 +28,7 @@ class Events {
   private heap: Event[] = [];
   private sequence = 0;
   get length() { return this.heap.length; }
+  get nextTime() { return this.heap[0]?.time ?? Infinity; }
   private before(a: Event, b: Event) {
     return a.time < b.time || (a.time === b.time && (a.priority < b.priority
       || (a.priority === b.priority && a.sequence < b.sequence)));
@@ -66,6 +69,11 @@ class Events {
  * late replies still occupy wire time, but do not count as successful completions.
  */
 export function simulateMstpQueue(input: MstpThroughputInput, timing: MstpQueueTiming) {
+  const arc = input.protocol === 'arc156';
+  const blackouts = arc ? reconfigurationWindows(input.arc156!.reconfigurations) : [];
+  let directedPackets = 0;
+  const rotations: number[] = [];
+  let lastRotation: number | null = null;
   const depthLimit = input.queueDepth ?? 100;
   const timeoutMs = input.timeoutMs ?? 3000;
   const scope = input.timeoutScope ?? 'transaction';
@@ -78,7 +86,8 @@ export function simulateMstpQueue(input: MstpThroughputInput, timing: MstpQueueT
   const stats = input.devices.map(device => ({
     id: device.id, offered: 0, completed: 0, rejected: 0, timedOut: 0,
     pending: 0, waiting: 0, peakDepth: 0, queueArea: 0, lastQueueChange: 0,
-    latencySum: 0, waitSum: 0, iamSent: 0, routedIngress: 0, routedIngressCompleted: 0, routedEgress: 0, forwarding: 0, peakForwarding: 0, forwardingArea: 0, forwardingChanged: 0
+    latencySum: 0, waitSum: 0, iamSent: 0, routedIngress: 0, routedIngressCompleted: 0, routedEgress: 0, forwarding: 0, peakForwarding: 0, forwardingArea: 0, forwardingChanged: 0,
+    replyOffered: 0, replySent: 0, replyRejected: 0, replyWaiting: 0, linkTimeouts: 0, packetsSent: 0
   }));
   const queues = new Map(stats.map(stat => [stat.id, { requests: [] as Request[], head: 0, stat }]));
   const managers = input.devices.filter(device => device.role !== 'responder').sort((a, b) => a.mac - b.mac);
@@ -143,7 +152,7 @@ export function simulateMstpQueue(input: MstpThroughputInput, timing: MstpQueueT
       requestMs: timing.requestMs, exchangeCompletionMs: timing.exchangeCompletionMs,
       responseMs: stream.confirmed ? Math.max(0, timing.exchangeCompletionMs - timing.requestMs - Math.max(timing.turnaroundMs, input.replyDelayMs)) : 0,
       replyDelayMs: stream.confirmed ? Math.max(timing.turnaroundMs, input.replyDelayMs) : 0
-    } : mstpServiceTiming(input, stream);
+    } : mstpServiceTiming(input, stream, target.targetMac);
     const request: Request = { arrival: now, started: 0, state: 'waiting', target, stream, timing: serviceTiming };
     queue.requests.push(request);
     queue.stat.pending++; target.pending++; target.waiting++;
@@ -160,7 +169,86 @@ export function simulateMstpQueue(input: MstpThroughputInput, timing: MstpQueueT
     }
     if (stream.count > 0) events.add(stream.startMs, 2, () => arrive(0));
   });
+  function complete(request: Request) {
+    if (request.state !== 'inflight') return;
+    request.state = 'completed';
+    const stat = queues.get(request.stream.sourceId)!.stat;
+    stat.completed++; stat.pending--;
+    if (request.stream.sourceExternal && request.target.service !== 'i-am') stat.routedIngressCompleted++;
+    request.target.completed++; request.target.pending--; request.target.inFlight--;
+    request.target.latencySum += now - request.arrival;
+    request.target.waitSum += request.started - request.arrival;
+    stat.latencySum += now - request.arrival; stat.waitSum += request.started - request.arrival;
+  }
+  function discover(request: Request) {
+    const respondents = managers.filter(d => d.id !== request.stream.sourceId);
+    discoveryExpected.set(request.stream.id, (discoveryExpected.get(request.stream.id) ?? 0) + respondents.length);
+    for (const respondent of respondents) events.add(now + responseTiming(input, respondent, 'who-is').delayMs, 2, () => {
+      const iam: MstpStream = { ...request.stream, sourceId: respondent.id, confirmed: false, service: 'custom',
+        requestBytes: request.stream.responseBytes, responseBytes: 0, targets: [arc ? 0 : 255], sourceExternal: false, destinationExternal: false, externalReplyDelayMs: 0 };
+      enqueue(iam, targetStats(iam, arc ? 0 : 255, true));
+    });
+  }
+  function queueArcReply(parent: Request) {
+    if (parent.stream.destinationExternal && parent.stream.routingRouterId !== undefined) forwarding(parent.stream.routingRouterId, -1);
+    const target = input.devices.find(d => d.mac === parent.target.targetMac)!;
+    const queue = queues.get(target.id)!;
+    queue.stat.replyOffered++;
+    if (queue.stat.waiting >= depthLimit) { queue.stat.replyRejected++; return; }
+    const reply: Request = { ...parent, arrival: now, started: 0, state: 'waiting', replyTo: parent };
+    queue.requests.push(reply); queue.stat.replyWaiting++; changeWaiting(queue.stat, 1);
+  }
+  function sendArc(request: Request, deviceId: number, pass: () => void) {
+    const queue = queues.get(deviceId)!;
+    const parent = request.replyTo;
+    const broadcast = !parent && request.target.targetMac === 0;
+    changeWaiting(queue.stat, -1);
+    request.state = 'inflight'; request.started = now;
+    if (parent) queue.stat.replyWaiting--;
+    else {
+      request.target.waiting--; request.target.inFlight++;
+    }
+    const gap = input.arc156!.turnaroundMs;
+    const fbeMs = 39 * 1000 / 156250, ackMs = 17 * 1000 / 156250, idleMs = 9 * 1000 / 156250;
+    const missing = !broadcast && input.arc156!.unresponsiveEvery > 0 && ++directedPackets % input.arc156!.unresponsiveEvery === 0;
+    const prefix = broadcast ? 0 : fbeMs + gap + ackMs + gap;
+    const packetStart = now + prefix;
+    if (!parent) request.started = packetStart;
+    const packetMs = arc156PacketMs(parent ? parent.stream.responseBytes : request.stream.requestBytes, request.stream.npduBytes);
+    if (!parent && scope === 'reply' && request.stream.confirmed) events.add((missing ? now + fbeMs : packetStart + packetMs) + timeoutMs, 1, () => expire(deviceId, request));
+    if (missing) {
+      queue.stat.linkTimeouts++;
+      recordWire(now, fbeMs);
+      if (parent) request.state = 'completed'; // discarded physical reply; parent awaits its application deadline
+      events.add(now + fbeMs + input.arc156!.linkTimeoutMs + idleMs, 3, pass);
+      return;
+    }
+    if (!broadcast) { recordWire(now, fbeMs); recordWire(now + fbeMs + gap, ackMs); }
+    recordWire(packetStart, packetMs, true, () => {
+      queue.stat.packetsSent++;
+      if (request.target.service === 'i-am') { queue.stat.iamSent++; discoverySent.set(request.stream.id, (discoverySent.get(request.stream.id) ?? 0) + 1); }
+    });
+    const packetEnd = packetStart + packetMs;
+    if (!broadcast) recordWire(packetEnd + gap, ackMs);
+    events.add(packetEnd, 0, () => {
+      if (parent) {
+        request.state = 'completed'; queue.stat.replySent++; complete(parent);
+      } else if (request.stream.confirmed) {
+        if (request.stream.destinationExternal && request.stream.routingRouterId !== undefined) {
+          queues.get(request.stream.routingRouterId)!.stat.routedEgress++; forwarding(request.stream.routingRouterId, 1);
+        }
+        events.add(now + request.timing.replyDelayMs, 2, () => queueArcReply(request));
+      } else {
+        complete(request);
+        if (request.stream.service === 'who-is') discover(request);
+      }
+    });
+    events.add(packetEnd + (broadcast ? gap : gap + ackMs + idleMs), 3, pass);
+  }
   function visit(index: number) {
+    const blackout = blackouts.find(w => now >= w.start && now < w.end);
+    if (blackout) { events.add(blackout.end, 3, () => visit(index)); return; }
+    if (index === 0) { if (lastRotation !== null) rotations.push(now - lastRotation); lastRotation = now; }
     const device = managers[index];
     const queue = queues.get(device.id)!;
     let sent = 0;
@@ -171,11 +259,24 @@ export function simulateMstpQueue(input: MstpThroughputInput, timing: MstpQueueT
       recordWire(now + tokenMs, maintenanceWire);
       events.add(now + tokenMs + timing.maintenanceMs[index], 3, () => visit((index + 1) % managers.length));
     }
+    // An empty ARC156 visit can skip its access-delay event only when nothing
+    // can arrive before it would dispatch. This keeps a normal 60s sample
+    // within the event budget without changing same-time arrival ordering.
+    const ready = now + timing.turnaroundMs;
+    if (arc && queue.stat.waiting === 0 && events.nextTime > ready && !blackouts.some(w => ready >= w.start && ready < w.end)) {
+      const tokenMs = managers.length > 1 ? timing.tokenFrameMs : 0;
+      recordWire(ready, tokenMs);
+      events.add(ready + tokenMs, 3, () => visit((index + 1) % managers.length));
+      return;
+    }
     function send() {
+      const blackout = blackouts.find(w => now >= w.start && now < w.end);
+      if (blackout) { events.add(blackout.end, 3, send); return; }
       while (queue.head < queue.requests.length && queue.requests[queue.head].state !== 'waiting') queue.head++;
       if (queue.head > 1024) { queue.requests.splice(0, queue.head); queue.head = 0; }
-      if (sent >= (device.maxInfoFrames ?? input.maxInfoFrames) || queue.stat.waiting === 0) { pass(); return; }
+      if (sent >= (arc ? 1 : device.maxInfoFrames ?? input.maxInfoFrames) || queue.stat.waiting === 0) { pass(); return; }
       const request = queue.requests[queue.head++];
+      if (arc) { sent++; sendArc(request, device.id, pass); return; }
       changeWaiting(queue.stat, -1);
       request.state = 'inflight';
       request.target.waiting--; request.target.inFlight++;
@@ -197,42 +298,19 @@ export function simulateMstpQueue(input: MstpThroughputInput, timing: MstpQueueT
         events.add(now + request.timing.requestMs + timeoutMs, 1, () => expire(device.id, request));
       }
       events.add(now + request.timing.exchangeCompletionMs, 0, () => {
-        if (request.state === 'inflight') {
-          request.state = 'completed';
-          queue.stat.completed++;
-          if (request.stream.sourceExternal && request.target.service !== 'i-am') queue.stat.routedIngressCompleted++;
-          queue.stat.pending--;
-          request.target.completed++;
-          request.target.pending--;
-          request.target.inFlight--;
-          request.target.latencySum += now - request.arrival;
-          request.target.waitSum += request.started - request.arrival;
-          queue.stat.latencySum += now - request.arrival;
-          queue.stat.waitSum += request.started - request.arrival;
-        }
+        complete(request);
         if (request.stream.destinationExternal && request.stream.routingRouterId !== undefined) forwarding(request.stream.routingRouterId, -1);
         // Discovery is unconfirmed: receivers queue their own I-Am, even if
         // the sender's application deadline elapsed during the broadcast.
         if (request.stream.service === 'who-is') {
-          const respondents = managers.filter(d => d.id !== device.id);
-          discoveryExpected.set(request.stream.id, (discoveryExpected.get(request.stream.id) ?? 0) + respondents.length);
-          events.add(now + input.replyDelayMs, 2, () => {
-            for (const respondent of respondents) {
-              const iam: MstpStream = { ...request.stream, sourceId: respondent.id, confirmed: false,
-                service: 'custom', requestBytes: request.stream.responseBytes, responseBytes: 0, targets: [255],
-                sourceExternal: false, destinationExternal: false, externalReplyDelayMs: 0 };
-              // "i-am" uses its own unconfirmed wire timing, never the legacy custom exchange.
-              const target = targetStats(iam, 255, true);
-              enqueue(iam, target);
-            }
-          });
+          discover(request);
         }
         events.add(now + timing.turnaroundMs, 3, send);
       });
     }
-    events.add(now + Math.max(timing.turnaroundMs, input.tokenUseDelayMs), 3, send);
+    events.add(now + (arc ? timing.turnaroundMs : Math.max(timing.turnaroundMs, input.tokenUseDelayMs)), 3, send);
   }
-  if (streams.length) events.add(0, 3, () => visit(0));
+  if (streams.length || arc) events.add(0, 3, () => visit(0));
   while (events.length && processed < 200_000) {
     const event = events.pop();
     if (event.time > endMs) { now = endMs; break; }
@@ -253,7 +331,8 @@ export function simulateMstpQueue(input: MstpThroughputInput, timing: MstpQueueT
       meanDepth: sampleMs > 0 ? area / sampleMs : 0,
       completedPerSecond: seconds > 0 ? stat.completed / seconds : 0,
       meanLatencyMs: stat.completed > 0 ? stat.latencySum / stat.completed : null,
-      meanWaitMs: stat.completed > 0 ? stat.waitSum / stat.completed : null
+      meanWaitMs: stat.completed > 0 ? stat.waitSum / stat.completed : null,
+      responses: { offered: stat.replyOffered, sent: stat.replySent, rejected: stat.replyRejected, waiting: stat.replyWaiting }, linkTimeouts: stat.linkTimeouts, packetsSent: stat.packetsSent
     };
   });
   const sum = (key: 'offered' | 'completed' | 'rejected' | 'timedOut' | 'pending' | 'waiting' | 'meanDepth') =>
@@ -268,6 +347,10 @@ export function simulateMstpQueue(input: MstpThroughputInput, timing: MstpQueueT
       meanWaitMs: completed > 0 ? items.reduce((sum, t) => sum + t.waitSum, 0) / completed : null };
   };
   return {
+    protocol: input.protocol ?? 'mstp',
+    rotation: { samples: rotations.length, meanMs: rotations.length ? rotations.reduce((s, v) => s + v, 0) / rotations.length : null, maxMs: rotations.length ? Math.max(...rotations) : null },
+    reconfiguration: { events: arc ? input.arc156!.reconfigurations.filter(e => e.startSeconds * 1000 < sampleMs).length : 0,
+      downtimeMs: blackouts.reduce((sum, w) => sum + Math.max(0, Math.min(sampleMs, w.end) - Math.min(sampleMs, w.start)), 0) },
     scheduled: summarize(targets.filter(t => t.service !== 'i-am')),
     discovery: { ...summarize(targets.filter(t => t.service === 'i-am')), sent: [...discoverySent.values()].reduce((sum, n) => sum + n, 0), expected: [...discoveryExpected.values()].reduce((sum, n) => sum + n, 0) },
     schedulers: streams.map(stream => ({ id: stream.id, name: stream.name, service: stream.service,
