@@ -1,6 +1,7 @@
 import { mstpMacGaps } from './mstp-simulator';
 import { simulateMstpQueue } from './mstp-queue';
 import { mstpOfferedRate, mstpPollTargets } from './mstp-traffic';
+import { MSTP_SERVICES, mstpSchedulerLoads, type MstpScheduler } from './mstp-schedulers';
 
 export type MstpDeviceRole = 'poller' | 'listener' | 'responder';
 export interface MstpTrafficDevice {
@@ -8,6 +9,7 @@ export interface MstpTrafficDevice {
   name: string;
   mac: number;
   role: MstpDeviceRole;
+  kind?: 'device' | 'router';
   targetMac: number;
   /** Defaults to a single target. "all" sends individual requests to every other device. */
   targetMode?: 'single' | 'all';
@@ -33,6 +35,8 @@ export interface MstpThroughputInput {
   timeoutMs?: number;
   timeoutScope?: 'transaction' | 'reply';
   devices: MstpTrafficDevice[];
+  /** When present, schedulers replace the legacy per-device polling fields. */
+  schedulers?: MstpScheduler[];
 }
 
 const inRange = (value: number, min: number, max: number, integer = false) =>
@@ -72,7 +76,11 @@ export function calculateMstpThroughput(input: MstpThroughputInput) {
     check(!seen.has(device.mac), `${label}: duplicate MAC ${device.mac}.`);
     seen.add(device.mac);
     if (device.role !== 'responder') check(device.mac <= input.maxMaster, `${label}: MAC ${device.mac} exceeds Max Master ${input.maxMaster}.`);
-    if (device.role === 'poller') {
+    if (device.kind === 'router') check(device.role !== 'responder', `${label}: the modeled router must be a token holder.`);
+    if (input.schedulers !== undefined && device.role !== 'responder') {
+      check(device.maxInfoFrames === null || inRange(device.maxInfoFrames, 1, 255, true), `${label}: Max Info Frames override must be 1–255.`);
+    }
+    if (device.role === 'poller' && input.schedulers === undefined) {
       check(inRange(device.pollsPerSecond, 0, 10000), `${label}: polling rate must be 0–10,000 requests/s per target.`);
       check(device.targetMode === undefined || ['single', 'all'].includes(device.targetMode), `${label}: choose a valid polling target mode.`);
       check(device.maxInfoFrames === null || inRange(device.maxInfoFrames, 1, 255, true), `${label}: Max Info Frames override must be 1–255.`);
@@ -83,9 +91,39 @@ export function calculateMstpThroughput(input: MstpThroughputInput) {
       }
     }
   });
+  const schedulerIds = new Set<number>();
+  for (const s of input.schedulers ?? []) {
+    const label = s.name || `Scheduler ${s.id}`;
+    check(!schedulerIds.has(s.id), `${label}: duplicate scheduler ID.`);
+    schedulerIds.add(s.id);
+    if (!s.enabled) continue;
+    check(input.devices.some(d => d.id === s.sourceId && d.role === 'poller'), `${label}: select a device that can initiate requests.`);
+    check(s.sourceEndpoint === undefined || ['local', 'external'].includes(s.sourceEndpoint), `${label}: select a valid source endpoint.`);
+    if (s.sourceEndpoint === 'external') {
+      check(input.devices.some(d => d.id === s.sourceId && d.kind === 'router'), `${label}: select an ingress router for the external source.`);
+      check(s.targetMode !== 'external', `${label}: two external endpoints do not traverse the modeled MS/TP trunk.`);
+    }
+    if (s.targetMode === 'external') {
+      check(input.devices.some(d => d.mac === s.targetMac && d.id !== s.sourceId && d.kind === 'router'), `${label}: select another router for the external destination.`);
+      check(inRange(s.externalReplyDelayMs ?? 10, 0, 250 - input.replyDelayMs), `${label}: total routed reply delay must be ≤250 ms; Reply Postponed is not modeled.`);
+    }
+    check(Object.hasOwn(MSTP_SERVICES, s.service), `${label}: select a supported service.`);
+    check(inRange(s.intervalSeconds, .01, 86400), `${label}: interval must be 0.01–86,400 seconds.`);
+    check(inRange(s.startSeconds, 0, 86400), `${label}: start offset must be 0–86,400 seconds.`);
+    check(s.runs === null || inRange(s.runs, 1, 1000000, true), `${label}: runs must be a positive integer, or blank for continuous.`);
+    const routed = s.sourceEndpoint === 'external' || s.targetMode === 'external';
+    if (routed) check(inRange(s.routedNpduBytes ?? 12, 2, 50, true), `${label}: routed NPDU header must be 2–50 bytes.`);
+    const npdu = Math.max(input.npduBytes, s.service === 'who-is' ? 6 : 2, routed ? s.routedNpduBytes ?? 12 : 2);
+    check(inRange(s.requestBytes, 1, 501 - npdu, true), `${label}: request APDU plus NPDU must fit in 501 bytes.`);
+    check(inRange(s.responseBytes, 1, 501 - npdu, true), `${label}: response/I-Am APDU plus NPDU must fit in 501 bytes.`);
+    if (s.service !== 'who-is') {
+      check(['single', 'all', 'external'].includes(s.targetMode), `${label}: select a valid target mode.`);
+      check(input.devices.some(d => d.id !== s.sourceId && (s.targetMode === 'all' || d.mac === s.targetMac)), `${label}: select another configured device as target.`);
+    }
+  }
   const managers = input.devices.filter(device => device.role !== 'responder').sort((a, b) => a.mac - b.mac);
   check(managers.length > 0, 'At least one token-holding device is required.');
-  const active = input.devices.filter(device => device.role === 'poller' && device.pollsPerSecond > 0);
+  let active = input.devices.filter(device => device.role === 'poller' && device.pollsPerSecond > 0);
   if (errors.length) return { valid: false as const, errors };
 
   const frameMs = (apduBytes: number) => (apduBytes + input.npduBytes + 10) * 10 * 1000 / input.baudRate;
@@ -107,16 +145,22 @@ export function calculateMstpThroughput(input: MstpThroughputInput) {
   const overheadMs = tokenMs + accessMs + maintenanceMs;
   const limit = (device: MstpTrafficDevice) => device.maxInfoFrames ?? input.maxInfoFrames;
   const offeredRates = new Map(input.devices.map(device => [device.id, mstpOfferedRate(device, input.devices)]));
-  const rate = (device: MstpTrafficDevice) => offeredRates.get(device.id)!;
+  const scheduledLoads = input.schedulers === undefined ? null : mstpSchedulerLoads(input);
+  if (scheduledLoads) active = input.devices.filter(d => scheduledLoads.loads.get(d.id)!.rate > 0);
+  const cost = (device: MstpTrafficDevice) => {
+    const load = scheduledLoads?.loads.get(device.id);
+    return load && load.rate > 0 ? load.time / load.rate : transactionMs;
+  };
+  const rate = (device: MstpTrafficDevice) => scheduledLoads?.loads.get(device.id)?.rate ?? offeredRates.get(device.id)!;
   const framesPerLoadedRotation = active.reduce((sum, device) => sum + limit(device), 0);
-  const loadedRotationMs = overheadMs + framesPerLoadedRotation * transactionMs;
+  const loadedRotationMs = overheadMs + active.reduce((sum, d) => sum + limit(d) * cost(d), 0);
   let low = overheadMs;
   let high = loadedRotationMs;
   // Monotone, concave budget function has a unique positive crossing.
   for (let step = 0; step < 80; step += 1) {
     const rotation = (low + high) / 2;
     const budget = overheadMs + active.reduce((sum, device) =>
-      sum + Math.min(limit(device), rate(device) * rotation / 1000) * transactionMs, 0);
+      sum + Math.min(limit(device), rate(device) * rotation / 1000) * cost(device), 0);
     if (budget > rotation) low = rotation;
     else high = rotation;
   }
@@ -128,7 +172,7 @@ export function calculateMstpThroughput(input: MstpThroughputInput) {
   const exchangeCompletionMs = transactionMs - turnaroundMs;
   const devices = input.devices.map(device => {
     const offered = rate(device);
-    const targetCount = mstpPollTargets(device, input.devices).length;
+    const targetCount = scheduledLoads?.loads.get(device.id)?.targets.size ?? mstpPollTargets(device, input.devices).length;
     const completed = offered > 0 ? Math.min(offered, limit(device) * 1000 / rotationMs) : 0;
     const unmet = Math.max(0, offered - completed);
     const limited = unmet > Math.max(1e-6, offered * 1e-6);
@@ -146,7 +190,7 @@ export function calculateMstpThroughput(input: MstpThroughputInput) {
     ? devices.reduce((sum, device) => sum + device.offered * (device.meanLatencyMs ?? 0), 0) / offered
     : null;
   const capacity = framesPerLoadedRotation * 1000 / loadedRotationMs;
-  const trafficMs = completed * transactionMs / 1000 * rotationMs;
+  const trafficMs = devices.reduce((sum, d) => sum + d.completed * cost(input.devices.find(device => device.id === d.id)!), 0) / 1000 * rotationMs;
   const wireMs = completed * (requestMs + responseMs) / 1000 * rotationMs;
   const queue = simulateMstpQueue(input, {
     requestMs, exchangeCompletionMs, turnaroundMs, tokenFrameMs,
@@ -154,6 +198,7 @@ export function calculateMstpThroughput(input: MstpThroughputInput) {
   });
   return {
     valid: true as const, errors, devices, offered, completed, capacity, queue,
+    scheduledOffered: scheduledLoads?.scheduledRate ?? offered,
     limited,
     transactions: completed * input.durationSeconds,
     apdusPerSecond: completed * (input.confirmed ? 2 : 1),

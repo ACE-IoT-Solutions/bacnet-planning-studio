@@ -37,7 +37,7 @@ Header and footer logos use the supplied light/dark-background SVG assets. Do no
 
 ### Remaining adoption work
 
-This was an appearance and recent-change audit, not a full component rewrite. Several planner and MS/TP **quantity** fields still use native numeric inputs; migrate these to `AceNumberInput` in a separate interaction/layout pass, allowing room for the canonical 44px step buttons. MAC addresses and other numeric identifiers are not quantity/setpoint controls and may retain direct-entry inputs.
+This was an appearance and recent-change audit, not a full component rewrite. New MS/TP scheduler quantities use the canonical `AceNumberInput`, including nullable run counts. Several planner and existing MS/TP trunk/per-device **quantity** fields still use native numeric inputs; migrate these to `AceNumberInput` in a separate interaction/layout pass, allowing room for the canonical 44px step buttons. MAC addresses and other numeric identifiers are not quantity/setpoint controls and may retain direct-entry inputs.
 
 Standalone export typography still uses its existing fallback font stack. Changing export layout/font metrics and fully auditing user-supplied network colors need separate validation. A sample-page contrast check is not a complete accessibility certification.
 
