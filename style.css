@@ -339,24 +339,26 @@ h1 {
   pointer-events: none;
 }
 
-.glossary-search__control input {
+.glossary-search__control input[type="search"] {
   width: 100%;
   min-height: 3rem;
   padding: 0.7rem 0.85rem 0.7rem 2.75rem;
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--ace-control-border);
   border-radius: var(--radius-md);
   outline: none;
-  background: var(--app-inset-bg);
+  background: var(--ace-control-bg);
   color: var(--text-primary);
+  font-weight: 400;
   transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
 }
 
-.glossary-search__control input::placeholder {
+.glossary-search__control input[type="search"]::placeholder {
   color: var(--text-muted);
 }
 
-.glossary-search__control input:focus {
-  border-color: var(--secondary);
+.glossary-search__control input[type="search"]:focus {
+  border-color: var(--ace-focus-border);
+  background: var(--ace-control-focus-bg);
   box-shadow: 0 0 0 3px var(--ace-focus);
 }
 
