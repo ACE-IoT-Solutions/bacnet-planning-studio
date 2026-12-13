@@ -14,6 +14,8 @@ type RequestState = 'waiting' | 'inflight' | 'completed' | 'timedOut';
 interface TargetStats {
   sourceId: number; targetMac: number; schedulerId: string; service: string;
   offered: number; completed: number; rejected: number; timedOut: number; pending: number;
+  expiredWaiting: number; expiredInFlight: number;
+  waiting: number; inFlight: number;
   latencySum: number; waitSum: number;
 }
 interface Request { arrival: number; started: number; state: RequestState; target: TargetStats; stream: MstpStream; timing: ReturnType<typeof mstpServiceTiming> }
@@ -111,6 +113,8 @@ export function simulateMstpQueue(input: MstpThroughputInput, timing: MstpQueueT
     if (request.state !== 'waiting' && request.state !== 'inflight') return;
     const queue = queues.get(id)!;
     if (request.state === 'waiting') changeWaiting(queue.stat, -1);
+    if (request.state === 'waiting') { request.target.expiredWaiting++; request.target.waiting--; }
+    else { request.target.expiredInFlight++; request.target.inFlight--; }
     request.state = 'timedOut';
     queue.stat.timedOut++;
     queue.stat.pending--;
@@ -123,7 +127,7 @@ export function simulateMstpQueue(input: MstpThroughputInput, timing: MstpQueueT
     let target = targetIndex.get(key);
     if (!target) {
       target = { sourceId: stream.sourceId, targetMac: mac, schedulerId: stream.id, service,
-        offered: 0, completed: 0, rejected: 0, timedOut: 0, pending: 0, latencySum: 0, waitSum: 0 };
+        offered: 0, completed: 0, rejected: 0, timedOut: 0, pending: 0, expiredWaiting: 0, expiredInFlight: 0, waiting: 0, inFlight: 0, latencySum: 0, waitSum: 0 };
       targets.push(target);
       targetIndex.set(key, target);
     }
@@ -142,7 +146,7 @@ export function simulateMstpQueue(input: MstpThroughputInput, timing: MstpQueueT
     } : mstpServiceTiming(input, stream);
     const request: Request = { arrival: now, started: 0, state: 'waiting', target, stream, timing: serviceTiming };
     queue.requests.push(request);
-    queue.stat.pending++; target.pending++;
+    queue.stat.pending++; target.pending++; target.waiting++;
     changeWaiting(queue.stat, 1);
     if (scope === 'transaction') events.add(now + timeoutMs, 1, () => expire(stream.sourceId, request));
   }
@@ -174,6 +178,7 @@ export function simulateMstpQueue(input: MstpThroughputInput, timing: MstpQueueT
       const request = queue.requests[queue.head++];
       changeWaiting(queue.stat, -1);
       request.state = 'inflight';
+      request.target.waiting--; request.target.inFlight++;
       request.started = now;
       sent++;
       if (request.stream.destinationExternal && request.stream.routingRouterId !== undefined) {
@@ -199,6 +204,7 @@ export function simulateMstpQueue(input: MstpThroughputInput, timing: MstpQueueT
           queue.stat.pending--;
           request.target.completed++;
           request.target.pending--;
+          request.target.inFlight--;
           request.target.latencySum += now - request.arrival;
           request.target.waitSum += request.started - request.arrival;
           queue.stat.latencySum += now - request.arrival;
@@ -254,9 +260,9 @@ export function simulateMstpQueue(input: MstpThroughputInput, timing: MstpQueueT
     devices.reduce((total, device) => total + device[key], 0);
   const completed = sum('completed');
   const summarize = (items: TargetStats[]) => {
-    const total = (key: 'offered' | 'completed' | 'rejected' | 'timedOut' | 'pending') => items.reduce((sum, t) => sum + t[key], 0);
+    const total = (key: 'offered' | 'completed' | 'rejected' | 'timedOut' | 'pending' | 'expiredWaiting' | 'expiredInFlight') => items.reduce((sum, t) => sum + t[key], 0);
     const completed = total('completed');
-    return { offered: total('offered'), completed, rejected: total('rejected'), timedOut: total('timedOut'), pending: total('pending'),
+    return { offered: total('offered'), completed, rejected: total('rejected'), timedOut: total('timedOut'), pending: total('pending'), expiredWaiting: total('expiredWaiting'), expiredInFlight: total('expiredInFlight'),
       completedPerSecond: seconds > 0 ? completed / seconds : 0,
       meanLatencyMs: completed > 0 ? items.reduce((sum, t) => sum + t.latencySum, 0) / completed : null,
       meanWaitMs: completed > 0 ? items.reduce((sum, t) => sum + t.waitSum, 0) / completed : null };
@@ -271,6 +277,7 @@ export function simulateMstpQueue(input: MstpThroughputInput, timing: MstpQueueT
     targets: targets.map(target => ({
       sourceId: target.sourceId, targetMac: target.targetMac, schedulerId: target.schedulerId, service: target.service, offered: target.offered,
       completed: target.completed, rejected: target.rejected, timedOut: target.timedOut, pending: target.pending,
+      expiredWaiting: target.expiredWaiting, expiredInFlight: target.expiredInFlight, waiting: target.waiting, inFlight: target.inFlight,
       completedPerSecond: seconds > 0 ? target.completed / seconds : 0,
       meanLatencyMs: target.completed > 0 ? target.latencySum / target.completed : null
     })),

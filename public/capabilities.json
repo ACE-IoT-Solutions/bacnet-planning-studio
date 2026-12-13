@@ -40,7 +40,9 @@
     {
       "id": "mstp-throughput-simulation",
       "route": "./#calculator/mstp",
-      "supports": ["request-schedulers", "router-load", "token-budgets", "queue-statistics", "latency-estimates", "discovery-traffic"]
+      "supports": ["request-schedulers", "router-load", "token-budgets", "queue-statistics", "latency-estimates", "discovery-traffic", "request-flow-diagram"],
+      "imports": ["mstp-config-json-v1"],
+      "exports": ["mstp-config-json-v1", "pdf"]
     },
     {
       "id": "learning",

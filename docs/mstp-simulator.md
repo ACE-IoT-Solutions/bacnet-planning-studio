@@ -27,6 +27,18 @@ Mark a station as a router or use **Add router**. A router occupies one MAC and 
 
 Routed NPDU overhead is an adjustable estimate because address encodings vary. External-to-external schedules are rejected because they would bypass this trunk. External bandwidth, IP transmit queues, concurrency limits, and Reply Postponed are not simulated. Total processing plus external delay must fit the modeled 250 ms immediate-reply limit. Application expiry does not cancel physical forwarding already underway.
 
+## Save, restore, and PDF reports
+
+Name the simulation and choose **Save configuration** to download a versioned `.mstp.json` file. It includes all trunk/timing/queue settings, device and router configuration, and every scheduler (including disabled ones). **Restore configuration** validates the file and its topology before replacing the current setup. Invalid or incompatible files leave the current simulation intact. Restore accepts files up to 2 MB. Results are recomputed from the saved inputs; the file does not embed historic simulation results.
+
+**Export PDF** creates a report with the configuration, sampled request/latency statistics, vector request-flow chart, scheduler results, device queues, router forwarding statistics, and model limits. The report captures the configuration when export starts and paginates long station lists. A PDF is a result snapshot; use the JSON file to resume editing. Estimates may change as future simulator versions improve the model.
+
+## Request-flow diagram
+
+The Sankey-style view runs left to right through **request sources → shared source queues → dispatch/destinations → outcomes**. External arrivals and locally initiated requests merge into the same router queue. Queue-full rejections, queued expiry, and pending queued work branch directly from that queue. Completed, expired-in-flight, and pending-in-flight work continue through the destination stage. Dispatch does not guarantee successful physical delivery: an application timeout cannot interrupt frames already in flight.
+
+Select **Scheduled requests**, **Generated I-Am**, or **All work**. The detail selector switches between representative device groups and every configured destination station, including idle stations. Routers remain individually visible in the representative view. Broadcasts are separate destinations; Who-Is response traffic appears as generated I-Am. Ribbon widths are proportional to work-item counts, and exact counts remain available in the outcome summary and accessible table. Large detailed graphs scroll within the chart.
+
 ## Metrics and interpretation
 
 Results precede scheduler and device configuration. Scheduled requests and generated I-Am work have separate accounting. Each scheduler shows its own request counts, successful mean latency, and mean queue wait. Device work statistics include generated I-Am.

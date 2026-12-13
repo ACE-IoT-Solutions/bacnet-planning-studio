@@ -3,8 +3,17 @@
     <div class="mstp-heading">
       <div><p class="eyebrow">MS/TP CAPACITY PLANNING</p><h2 id="mstp-throughput-title">APDU throughput simulator</h2>
         <p class="field-hint">Tune the trunk, assign device behavior, and estimate how much polling traffic it can carry.</p></div>
-      <label>Scenario<select v-model="preset" @change="loadPreset"><option value="supervisor">Supervisor: 1 request/sec per device</option><option value="distributed">Every device polls</option><option value="sparse">Sparse MACs, busy supervisor</option><option value="quiet">All devices listening</option></select></label>
+      <label>Scenario<select v-model="preset" @change="loadPreset"><option v-if="preset === 'custom'" value="custom" disabled>Restored configuration</option><option value="supervisor">Supervisor: 1 request/sec per device</option><option value="distributed">Every device polls</option><option value="sparse">Sparse MACs, busy supervisor</option><option value="quiet">All devices listening</option></select></label>
     </div>
+
+    <div class="mstp-file-actions">
+      <label>Simulation name<input v-model="simulationTitle" maxlength="160" aria-label="Simulation name"></label>
+      <AppButton :disabled="!result.valid" @click="saveConfig">Save configuration</AppButton>
+      <AppButton :disabled="loadingConfig" @click="configFile?.click()">{{ loadingConfig ? 'Restoring…' : 'Restore configuration' }}</AppButton>
+      <AppButton :disabled="!result.valid || exportingPdf" @click="exportPdf">{{ exportingPdf ? 'Building PDF…' : 'Export PDF' }}</AppButton>
+      <input ref="configFile" type="file" class="sr-only" tabindex="-1" accept="application/json,.json" aria-label="Restore MS/TP configuration file" @change="restoreConfig">
+    </div>
+    <p v-if="fileNotice" :role="fileError ? 'alert' : 'status'" :class="{ 'mstp-file-error': fileError }">{{ fileNotice }}</p>
 
     <div class="mstp-settings">
       <fieldset><legend>Trunk & token</legend><div class="mstp-fields">
@@ -45,6 +54,7 @@
         <MstpMetric label="Pending work" :value="number(result.queue.pending, 0)" :tone="result.queue.pending > 0 ? 'warning' : 'neutral'" :status="result.queue.pending > 0 ? 'Still queued or in flight' : 'No unfinished work'" hint="Not counted as a timeout or failure before its deadline" />
       </div>
       <p class="field-hint">Queue sample: {{ number(result.queue.sampleSeconds) }} seconds · {{ result.queue.offered }} total work items = {{ result.queue.completed }} completed + {{ result.queue.rejected }} rejected + {{ result.queue.timedOut }} timed out + {{ result.queue.pending }} pending. Totals include automatic I-Am. {{ result.queue.projected ? 'Longer windows project the observed request completion rate.' : '' }} {{ result.queue.eventLimitReached ? 'Sample shortened by the event budget; it may not represent sustained behavior.' : '' }}</p>
+      <MstpRequestFlow :queue="result.queue" :input="{ ...settings, devices, schedulers }" />
       <details><summary>Unconstrained token-budget reference</summary><p class="field-hint">Estimated rotation {{ number(result.rotationMs) }} ms · {{ number(result.capacity) }} work items/sec with every participating sender continuously backlogged. Includes expected discovery fan-out and mixed frame sizes, but excludes queue limits and deadlines. This reference is not the successful request rate.</p></details>
     </div>
     <MstpSchedulerEditor :schedulers="schedulers" :devices="devices" :results="result.valid ? result.queue.schedulers : undefined" @add="addScheduler" @remove="removeScheduler" />
@@ -102,6 +112,8 @@
 import { computed, reactive, ref } from 'vue';
 import MstpSchedulerEditor from './MstpSchedulerEditor.vue';
 import MstpMetric from './MstpMetric.vue';
+import MstpRequestFlow from './MstpRequestFlow.vue';
+import { parseMstpConfig, mstpFilename, type MstpConfig } from '../lib/mstp-config';
 import AppButton from './AppButton.vue';
 import { mstpHealth } from '../lib/mstp-health';
 import { createMstpScheduler, type MstpService } from '../lib/mstp-schedulers';
@@ -109,6 +121,12 @@ import { calculateMstpThroughput, type MstpTrafficDevice } from '../lib/mstp-thr
 
 const baudRates = [9600, 19200, 38400, 57600, 76800, 115200];
 const preset = ref('supervisor');
+const simulationTitle = ref('MS/TP trunk simulation');
+const configFile = ref<HTMLInputElement | null>(null);
+const fileNotice = ref('');
+const fileError = ref(false);
+const loadingConfig = ref(false);
+const exportingPdf = ref(false);
 const settings = reactive({ baudRate: 38400, maxMaster: 7, maxInfoFrames: 10, confirmed: true,
   requestBytes: 20, responseBytes: 60, npduBytes: 2, replyDelayMs: 2, tokenUseDelayMs: 1,
   usageTimeoutMs: 20, durationSeconds: 60, queueDepth: 100, timeoutMs: 3000, timeoutScope: 'transaction' as 'transaction' | 'reply' });
@@ -125,6 +143,51 @@ const makeScheduler = (sourceId: number, service: MstpService = 'read-property')
 const schedulers = ref([makeScheduler(devices.value[0].id)]);
 const routers = computed(() => devices.value.filter(d => d.kind === 'router'));
 const result = computed(() => calculateMstpThroughput({ ...settings, devices: devices.value, schedulers: schedulers.value }));
+function snapshot(): MstpConfig {
+  return parseMstpConfig(JSON.parse(JSON.stringify({ format: 'bacnet-studio-mstp', version: 1,
+    title: simulationTitle.value, input: { ...settings, devices: devices.value, schedulers: schedulers.value } })));
+}
+function notice(message: string, error = false) { fileNotice.value = message; fileError.value = error; }
+function saveConfig() {
+  try {
+    const config = snapshot();
+    const url = URL.createObjectURL(new Blob([JSON.stringify(config, null, 2)], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url; link.download = `${mstpFilename(config.title)}.mstp.json`; link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    notice(`Configuration downloaded as ${link.download}.`);
+  } catch (error) { notice(error instanceof Error ? error.message : 'Could not save the configuration.', true); }
+}
+async function restoreConfig(event: Event) {
+  const element = event.target as HTMLInputElement;
+  const file = element.files?.[0];
+  if (!file) return;
+  loadingConfig.value = true;
+  try {
+    if (file.size > 2 * 1024 * 1024) throw new Error('Choose a configuration file smaller than 2 MB.');
+    const config = parseMstpConfig(JSON.parse(await file.text()));
+    const { devices: restoredDevices, schedulers: restoredSchedulers, ...restoredSettings } = config.input;
+    Object.assign(settings, restoredSettings);
+    devices.value = restoredDevices; schedulers.value = restoredSchedulers;
+    simulationTitle.value = config.title;
+    nextId = Math.max(...restoredDevices.map(d => d.id)) + 1;
+    nextSchedulerId = restoredSchedulers.reduce((max, s) => Math.max(max, s.id + 1), 0);
+    preset.value = 'custom';
+    notice(`Restored ${config.title || 'MS/TP configuration'}: ${devices.value.length} stations and ${schedulers.value.length} schedulers.`);
+  } catch (error) { notice(`Configuration was not restored. ${error instanceof Error ? error.message : 'Invalid configuration file.'}`, true); }
+  finally { loadingConfig.value = false; element.value = ''; }
+}
+async function exportPdf() {
+  exportingPdf.value = true;
+  try {
+    const config = snapshot();
+    const { createMstpPdf } = await import('../lib/export-mstp-pdf');
+    const pdf = await createMstpPdf(config);
+    pdf.save(`${mstpFilename(config.title)}.pdf`);
+    notice('Simulation PDF report downloaded.');
+  } catch (error) { notice(error instanceof Error ? error.message : 'Could not export the PDF report.', true); }
+  finally { exportingPdf.value = false; }
+}
 const health = computed(() => result.value.valid ? mstpHealth(result.value.queue, { ...settings, devices: devices.value }) : null);
 function addScheduler(service: MstpService) {
   const source = devices.value.find(d => d.role === 'poller');
@@ -189,6 +252,9 @@ function loadPreset() {
 
 <style scoped>
 .mstp-calculator { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.3rem; min-width: 0; }
+.mstp-file-actions { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; }
+.mstp-file-actions > label { flex: 1 1 15rem; }
+.mstp-file-error { color: var(--ace-danger-text); }
 .mstp-heading, .mstp-device-heading { display: flex; align-items: start; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
 .mstp-heading > *, .mstp-device-heading > * { min-width: 0; max-width: 100%; }
 .eyebrow { color: var(--primary); font: 600 .7rem var(--font-mono); letter-spacing: .08em; margin-bottom: .4rem; }

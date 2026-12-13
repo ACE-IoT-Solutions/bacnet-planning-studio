@@ -1,0 +1,98 @@
+import type { simulateMstpQueue } from './mstp-queue';
+import type { MstpThroughputInput } from './mstp-throughput';
+export type MstpQueue = ReturnType<typeof simulateMstpQueue>;
+export type FlowScope = 'scheduled' | 'discovery' | 'all';
+export function mstpFlow(queue: MstpQueue, scope: FlowScope = 'scheduled') {
+  const a = queue.scheduled, b = queue.discovery;
+  const counts = scope === 'all' ? { offered: a.offered + b.offered, completed: a.completed + b.completed,
+    rejected: a.rejected + b.rejected, expiredWaiting: a.expiredWaiting + b.expiredWaiting,
+    expiredInFlight: a.expiredInFlight + b.expiredInFlight, pending: a.pending + b.pending } : queue[scope];
+  const outcomes = [
+    { key: 'completed', label: 'Completed', count: counts.completed, tone: 'good' },
+    { key: 'rejected', label: 'Queue full: rejected', count: counts.rejected, tone: 'bad' },
+    { key: 'expiredWaiting', label: 'Expired while queued', count: counts.expiredWaiting, tone: 'bad' },
+    { key: 'expiredInFlight', label: 'Expired in flight', count: counts.expiredInFlight, tone: 'bad' },
+    { key: 'pending', label: 'Pending at sample end', count: counts.pending, tone: 'warning' }
+  ];
+  return { offered: counts.offered, outcomes };
+}
+
+export interface FlowNode { id: string; label: string; stage: number; count: number; tone: string; x: number; y: number; height: number }
+export interface FlowLink { source: string; target: string; count: number; tone: string; sy: number; ty: number; height: number; sx: number; tx: number; path: string }
+/** Aggregate actual request outcomes into an acyclic source -> queue -> dispatch -> outcome graph. */
+export function mstpFlowGraph(queue: MstpQueue, input: MstpThroughputInput, scope: FlowScope, allNodes = false) {
+  const nodeMap = new Map<string, Omit<FlowNode, 'x' | 'y' | 'height'>>();
+  const edgeMap = new Map<string, { source: string; target: string; count: number; tone: string }>();
+  function node(id: string, label: string, stage: number, tone = 'neutral') {
+    if (!nodeMap.has(id)) nodeMap.set(id, { id, label, stage, tone, count: 0 });
+    return id;
+  }
+  function edge(source: string, target: string, count: number, tone = 'neutral') {
+    if (!count) return;
+    const key = `${source}>${target}:${tone}`;
+    const existing = edgeMap.get(key);
+    if (existing) existing.count += count;
+    else edgeMap.set(key, { source, target, count, tone });
+  }
+  if (allNodes) for (const d of input.devices) {
+    if (d.role !== 'responder') node(`queue-${d.id}`, `${d.name} queue`, 1);
+    node(`target-${d.mac}`, `${d.name} (MAC ${d.mac})`, 2);
+  }
+  for (const t of queue.targets) {
+    if (!t.offered || scope === 'scheduled' && t.service === 'i-am' || scope === 'discovery' && t.service !== 'i-am') continue;
+    const device = input.devices.find(d => d.id === t.sourceId)!;
+    const scheduler = input.schedulers?.find(s => String(s.id) === t.schedulerId);
+    const externalSource = scheduler?.sourceEndpoint === 'external' && t.service !== 'i-am';
+    const group = allNodes || device.kind === 'router' ? String(device.id) : 'devices';
+    const origin = node(externalSource ? `external-${device.id}` : `local-${group}`,
+      externalSource ? `External via ${device.name}` : allNodes || device.kind === 'router' ? `Local: ${device.name}` : 'Local devices', 0);
+    const queued = node(`queue-${group}`, allNodes || device.kind === 'router' ? `${device.name} queue` : 'Device queues', 1);
+    edge(origin, queued, t.offered);
+    const rejected = node('rejected', 'Queue full: rejected', 3, 'bad');
+    const expiredWaiting = node('expiredWaiting', 'Expired while queued', 3, 'bad');
+    const pendingWaiting = node('pendingWaiting', 'Pending in queue', 3, 'warning');
+    edge(queued, rejected, t.rejected, 'bad'); edge(queued, expiredWaiting, t.expiredWaiting, 'bad'); edge(queued, pendingWaiting, t.waiting, 'warning');
+    const externalTarget = scheduler?.targetMode === 'external' && t.service !== 'i-am';
+    const target = input.devices.find(d => d.mac === t.targetMac);
+    const destKey = externalTarget ? `remote-${t.targetMac}` : t.targetMac === 255 ? 'broadcast' : allNodes || target?.kind === 'router' ? `target-${t.targetMac}` : 'target-devices';
+    const destination = node(destKey, externalTarget ? `External via ${target?.name ?? t.targetMac}` : t.targetMac === 255 ? 'Global broadcast' : allNodes || target?.kind === 'router' ? `${target?.name ?? 'Station'} (MAC ${t.targetMac})` : 'MS/TP devices', 2);
+    const completed = node('completed', 'Completed', 3, 'good');
+    const expiredFlight = node('expiredFlight', 'Expired in flight', 3, 'bad');
+    const pendingFlight = node('pendingFlight', 'Pending in flight', 3, 'warning');
+    // Keep each outcome separate through dispatch so failure ribbons remain visible.
+    for (const [outcome, count, tone] of [[completed, t.completed, 'good'], [expiredFlight, t.expiredInFlight, 'bad'], [pendingFlight, t.inFlight, 'warning']] as const) {
+      edge(queued, destination, count, tone); edge(destination, outcome, count, tone);
+    }
+  }
+  const edges = [...edgeMap.values()];
+  for (const n of nodeMap.values()) {
+    const incoming = edges.filter(e => e.target === n.id).reduce((s, e) => s + e.count, 0);
+    const outgoing = edges.filter(e => e.source === n.id).reduce((s, e) => s + e.count, 0);
+    n.count = Math.max(incoming, outgoing);
+  }
+  const total = [...nodeMap.values()].filter(n => n.stage === 0).reduce((s, n) => s + n.count, 0);
+  const scale = total ? 270 / total : 0;
+  const nodes: FlowNode[] = [];
+  let height = 400;
+  for (let stage = 0; stage < 4; stage++) {
+    let y = 70;
+    for (const n of nodeMap.values()) {
+      if (n.stage !== stage || !n.count && !(allNodes && n.stage === 2)) continue;
+      const h = Math.max(24, n.count * scale);
+      nodes.push({ ...n, x: [24, 300, 590, 890][stage]!, y, height: h });
+      y += h + 34;
+    }
+    height = Math.max(height, y + 10);
+  }
+  const usedOut = new Map<string, number>(), usedIn = new Map<string, number>();
+  const links: FlowLink[] = edges.map(e => {
+    const source = nodes.find(n => n.id === e.source)!, target = nodes.find(n => n.id === e.target)!;
+    const h = e.count * scale;
+    const sy = source.y + (source.height - source.count * scale) / 2 + (usedOut.get(source.id) ?? 0);
+    const ty = target.y + (target.height - target.count * scale) / 2 + (usedIn.get(target.id) ?? 0);
+    usedOut.set(source.id, (usedOut.get(source.id) ?? 0) + h); usedIn.set(target.id, (usedIn.get(target.id) ?? 0) + h);
+    const sx = source.x + 14, tx = target.x, cx = (sx + tx) / 2;
+    return { ...e, sx, tx, sy, ty, height: h, path: `M ${sx} ${sy} C ${cx} ${sy} ${cx} ${ty} ${tx} ${ty} L ${tx} ${ty + h} C ${cx} ${ty + h} ${cx} ${sy + h} ${sx} ${sy + h} Z` };
+  });
+  return { nodes, links, total, width: 1120, height };
+}
