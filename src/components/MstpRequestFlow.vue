@@ -48,13 +48,17 @@ label { display: grid; gap: .4rem; font-size: .8rem; color: var(--ace-text-muted
 svg { display: block; width: 100%; min-width: 1050px; }
 text { fill: var(--ace-text); font: 500 12px var(--font-heading); }
 .heading { font-weight: 700; font-size: 15px; }
-.source { fill: var(--ace-secondary); }
-g, path { fill: var(--ace-secondary); }
-g.good, path.good { fill: var(--ace-success-text); }
-g.bad, path.bad { fill: var(--ace-danger-text); } g.warning, path.warning { fill: var(--ace-warning-text); }
-path { opacity: .35; } path:hover { opacity: .7; }
+path { fill: var(--app-flow-neutral-fill); stroke: var(--ace-border-strong); stroke-width: .75; stroke-opacity: .65; }
+path.good { fill: var(--app-flow-completed-fill); stroke: var(--ace-primary-border); }
+path.bad { fill: var(--app-flow-failed-fill); stroke: var(--ace-danger-border); }
+path.warning { fill: var(--app-flow-pending-fill); stroke: var(--ace-warning-border); }
+path:hover { stroke-width: 1.25; stroke-opacity: 1; }
+g rect { fill: var(--ace-secondary); }
+g.good rect { fill: var(--ace-primary); stroke: var(--ace-primary-border); }
+g.bad rect { fill: var(--app-flow-failed-fill); stroke: var(--ace-danger-border); }
+g.warning rect { fill: var(--app-flow-pending-fill); stroke: var(--ace-warning-border); }
 .flow-labels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: .6rem; }
-.flow-labels > div { display: grid; grid-template-columns: auto 1fr auto; align-items: baseline; gap: .5rem; font-size: .8rem; color: var(--ace-text); padding: .35rem .5rem; border-left: 3px solid var(--ace-success-border); background: var(--ace-bg-panel); }
+.flow-labels > div { display: grid; grid-template-columns: auto 1fr auto; align-items: baseline; gap: .5rem; font-size: .8rem; color: var(--ace-text); padding: .35rem .5rem; border-left: 3px solid var(--ace-primary-border); background: var(--ace-bg-panel); }
 .flow-labels [data-tone='bad'] { border-color: var(--ace-danger-border); }.flow-labels [data-tone='warning'] { border-color: var(--ace-warning-border); }
 small { color: var(--ace-text-muted); } strong { font-family: var(--font-mono); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

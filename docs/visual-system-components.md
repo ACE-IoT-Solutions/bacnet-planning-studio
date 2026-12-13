@@ -21,6 +21,10 @@ Both themes keep fixed brand swatches and lime filled primary actions. Accent te
 
 Header and footer logos use the supplied light/dark-background SVG assets. Do not apply CSS inversion or palette-wide icon recoloring. The app's inline network symbols inherit semantic colors; none of these monochrome symbols depends on the pale functional icon exceptions in the shared asset library. Product/identity colors and user-selected network colors retain their meaning.
 
+## MS/TP request-flow appearance
+
+The Sankey is a product-specific visualization, not a component prescribed by ACE. Its ribbon fills are defined in `app-theme.css` as blends of canonical slate, lime, danger, and warning roles with the panel surface. Neutral ribbons use slate; completions use a lime accent; failures and pending work use soft fills with semantic outlines. Labels retain the standard text color. This avoids using dark text-oriented status colors as large tinted areas. Canonical token values remain unchanged. Product fill variables are recalculated in nested theme scopes so PDF appearance can differ from the page theme. PDF capture preserves the resolved fills and outlines.
+
 ## Audit findings and changes
 
 | Area | Finding / resolution |

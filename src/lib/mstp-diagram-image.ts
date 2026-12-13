@@ -40,10 +40,11 @@ export async function captureMstpDiagram(svg: SVGSVGElement | null, theme: 'ligh
     });
     for (const element of [clone, ...clone.querySelectorAll<SVGElement>('*')]) {
       const style = getComputedStyle(element);
-      // Ignore transient hover opacity; export the normal on-page diagram.
       element.style.fill = style.fill;
-      element.style.opacity = element.tagName.toLowerCase() === 'path' ? '.35' : style.opacity;
+      element.style.opacity = style.opacity;
       element.style.stroke = style.stroke;
+      element.style.strokeWidth = style.strokeWidth;
+      element.style.strokeOpacity = style.strokeOpacity;
     }
     clone.querySelectorAll('text, title').forEach(element => element.remove());
     const serialized = new XMLSerializer().serializeToString(clone);

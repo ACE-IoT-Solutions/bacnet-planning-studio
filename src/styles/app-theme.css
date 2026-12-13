@@ -19,6 +19,13 @@
   --secondary-rgb: 20, 70, 160;
   --secondary-gradient: linear-gradient(135deg, #1446A0, #2460BF);
 }
+:root, [data-ace-theme] {
+  /* Product-specific Sankey fills; canonical ACE tokens remain unchanged. */
+  --app-flow-neutral-fill: color-mix(in srgb, var(--ace-brand-slate) 18%, var(--ace-bg-panel));
+  --app-flow-completed-fill: color-mix(in srgb, var(--ace-primary) 20%, var(--ace-bg-panel));
+  --app-flow-failed-fill: color-mix(in srgb, var(--ace-danger) 10%, var(--ace-bg-panel));
+  --app-flow-pending-fill: color-mix(in srgb, var(--ace-warning-text) 10%, var(--ace-bg-panel));
+}
 :root {
   --border-subtle: var(--ace-border);
   --bg-color: var(--ace-bg-panel);
