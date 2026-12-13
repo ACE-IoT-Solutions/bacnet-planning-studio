@@ -5,7 +5,7 @@
     </div>
     <label class="node-view">Destination detail<select v-model="allNodes" aria-label="Request flow node detail"><option :value="false">Representative groups</option><option :value="true">All configured nodes</option></select></label>
     <div v-if="flow.offered" class="flow-scroll" tabindex="0" role="region" aria-label="Request outcome flow diagram">
-      <svg :viewBox="`0 0 ${graph.width} ${graph.height}`" role="img" :aria-label="description">
+      <svg ref="diagramSvg" :viewBox="`0 0 ${graph.width} ${graph.height}`" role="img" :aria-label="description">
         <text v-for="(label, i) in ['Request sources', 'Shared source queues', 'Dispatch / destination', 'Outcomes']" :key="label" :x="[24, 300, 590, 890][i]" y="24" class="heading">{{ label }}</text>
         <path v-for="(link, index) in graph.links" :key="index" :d="link.path" :class="link.tone"><title>{{ nodeName(link.source) }} → {{ nodeName(link.target) }}: {{ link.count.toLocaleString() }}</title></path>
         <g v-for="node in graph.nodes" :key="node.id" :class="node.tone">
@@ -24,8 +24,12 @@
 import { computed, ref } from 'vue';
 import { mstpFlow, mstpFlowGraph, type FlowScope, type MstpQueue } from '../lib/mstp-flow';
 import type { MstpThroughputInput } from '../lib/mstp-throughput';
+import { captureMstpDiagram } from '../lib/mstp-diagram-image';
 const props = defineProps<{ queue: MstpQueue; input: MstpThroughputInput }>();
 const allNodes = ref(false);
+const diagramSvg = ref<SVGSVGElement | null>(null);
+function exportImage(theme: 'light' | 'dark') { return captureMstpDiagram(diagramSvg.value, theme, scope.value, allNodes.value); }
+defineExpose({ exportImage });
 const graph = computed(() => mstpFlowGraph(props.queue, props.input, scope.value, allNodes.value));
 function nodeName(id: string) { return graph.value.nodes.find(n => n.id === id)?.label ?? id; }
 function short(value: string) { return value.length > 29 ? `${value.slice(0, 27)}…` : value; }
@@ -40,7 +44,7 @@ h3 { font: 700 1rem var(--font-heading); margin: 0; }
 p { color: var(--ace-text-muted); font-size: .8rem; margin: .5rem 0; }
 label { display: grid; gap: .4rem; font-size: .8rem; color: var(--ace-text-muted); }
 .node-view { max-width: 18rem; margin: .6rem 0; }
-.flow-scroll { position: relative; overflow: auto; max-height: 650px; }
+.flow-scroll { position: relative; overflow-x: auto; }
 svg { display: block; width: 100%; min-width: 1050px; }
 text { fill: var(--ace-text); font: 500 12px var(--font-heading); }
 .heading { font-weight: 700; font-size: 15px; }

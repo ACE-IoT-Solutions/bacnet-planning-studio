@@ -1,27 +1,55 @@
 import { calculateMstpThroughput } from './mstp-throughput';
-import { mstpFlowGraph } from './mstp-flow';
+import { mstpFlow } from './mstp-flow';
 import { MSTP_SERVICES } from './mstp-schedulers';
 import type { MstpConfig } from './mstp-config';
+import type { MstpDiagramImage } from './mstp-diagram-image';
 
-/** Generate a paginated vector report from a frozen configuration, never the visible DOM. */
-export async function createMstpPdf(config: MstpConfig) {
+/** Pair a full-size capture of the current chart with paginated, themed report details. */
+export async function createMstpPdf(config: MstpConfig, diagram: MstpDiagramImage) {
   const result = calculateMstpThroughput(config.input);
   if (!result.valid) throw new Error(result.errors.join(' '));
   const { jsPDF } = await import('jspdf');
-  const pdf = new jsPDF({ unit: 'pt', format: 'a4' });
+  const pdf = new jsPDF({ unit: 'pt', format: 'a4', compress: true });
   const input = config.input, q = result.queue;
   const width = pdf.internal.pageSize.getWidth(), bottom = 790;
   let y = 48;
   const n = (value: number | null, digits = 2) => value === null ? 'N/A' : value.toLocaleString('en-US', { maximumFractionDigits: digits });
   // Built-in PDF fonts cannot encode arbitrary Unicode. Keep typography portable.
   const printable = (value: string) => value.replace(/[–—]/g, '-').replace(/→/g, 'to').replace(/[≥]/g, '>=').replace(/[≤]/g, '<=');
-  function page() { pdf.addPage(); y = 48; }
+  function paint() { pdf.setFillColor(diagram.background); pdf.rect(0, 0, pdf.internal.pageSize.getWidth(), pdf.internal.pageSize.getHeight(), 'F'); }
+  function page() { pdf.addPage('a4', 'portrait'); paint(); y = 48; }
+  paint();
   function line(value: string, size = 10, bold = false) {
-    pdf.setFont('helvetica', bold ? 'bold' : 'normal'); pdf.setFontSize(size); pdf.setTextColor(30, 41, 59);
+    pdf.setFont('helvetica', bold ? 'bold' : 'normal'); pdf.setFontSize(size); pdf.setTextColor(diagram.text);
     const lines = pdf.splitTextToSize(printable(value), width - 80) as string[];
-    for (const text of lines) { if (y + size + 4 > bottom) page(); pdf.text(text, 40, y); y += size + 5; }
+    for (const text of lines) { if (y + size + 4 > bottom) page(); pdf.text(text, 40, y + size); y += size + 5; }
   }
   function heading(value: string) { if (y > bottom - 65) page(); y += 12; line(value, 13, true); }
+  const flow = mstpFlow(q, diagram.scope);
+  const scopeLabel = diagram.scope === 'scheduled' ? 'Scheduled requests' : diagram.scope === 'discovery' ? 'Generated I-Am' : 'All work';
+  if (flow.offered && !diagram.dataUrl) throw new Error('Render the current request-flow diagram before exporting.');
+  // Use a drawing-sized page, like Diagram Builder exports, so detailed node
+  // views retain their full height and labels instead of shrinking onto A4.
+  const pointScale = Math.min(.75, 14000 / Math.max(diagram.width, diagram.height));
+  const chartWidth = diagram.width * pointScale, chartHeight = diagram.height * pointScale;
+  const pageWidth = Math.max(595.28, chartWidth + 80);
+  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(17);
+  const titleLines = pdf.splitTextToSize(printable(config.title || 'MS/TP simulation'), pageWidth - 80) as string[];
+  const headerExtra = (titleLines.length - 1) * 21;
+  const pageHeight = chartHeight + 190 + headerExtra;
+  pdf.deletePage(1);
+  pdf.addPage([pageWidth, pageHeight], pageWidth >= pageHeight ? 'landscape' : 'portrait');
+  paint();
+  pdf.setTextColor(diagram.text); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(17);
+  titleLines.forEach((text, i) => pdf.text(text, 40, 40 + i * 21));
+  pdf.setFont('helvetica', 'normal'); pdf.setFontSize(10);
+  pdf.text(`Request outcomes | ${scopeLabel} | ${diagram.allNodes ? 'All configured nodes' : 'Representative groups'} | ${diagram.theme === 'dark' ? 'Dark' : 'Light / print'}`, 40, 61 + headerExtra);
+  pdf.text(`Sample: ${n(q.sampleSeconds)} seconds. Counts describe the displayed simulation sample.`, 40, 78 + headerExtra);
+  if (diagram.dataUrl) pdf.addImage(diagram.dataUrl, 'PNG', 40, 94 + headerExtra, chartWidth, chartHeight, undefined, 'FAST');
+  else pdf.text('No work offered for this traffic selection in the sample.', 40, 120 + headerExtra);
+  pdf.setFontSize(9); pdf.setTextColor(diagram.muted);
+  pdf.text('Queue failures bypass dispatch; in-flight expiry does not interrupt physical traffic.', 40, pageHeight - 48);
+  page();
   line('BACnet Studio by ACE IoT', 11, true);
   line(config.title || 'MS/TP simulation', 20, true);
   line(`Generated ${new Date().toISOString()} | MS/TP planning report`, 9);
@@ -34,36 +62,8 @@ export async function createMstpPdf(config: MstpConfig) {
   line(`${q.scheduled.offered} offered = ${q.scheduled.completed} completed + ${q.scheduled.rejected} rejected + ${q.scheduled.timedOut} expired + ${q.scheduled.pending} pending`);
   line(`Successful mean latency: ${n(q.scheduled.meanLatencyMs)} ms; queue wait: ${n(q.scheduled.meanWaitMs)} ms. Failed/pending work excluded.`);
   line(`Physical APDUs/sec: ${n(q.dataFrames / q.sampleSeconds)}; wire occupancy: ${n(q.wireBusyMs / (q.sampleSeconds * 10))}%. Late frames count as traffic.`);
-  page(); heading('All-work flow: sources, queues, destinations, outcomes');
-  line('Includes scheduled requests and generated I-Am. Representative device groups; routers shown individually.', 9);
-  const graph = mstpFlowGraph(q, input, 'all');
-  if (graph.total) {
-    const origin = y + 12, scale = Math.min((width - 80) / graph.width, 560 / graph.height);
-    const X = (x: number) => 40 + x * scale, Y = (v: number) => origin + v * scale;
-    const colors: Record<string, string> = { good: '#166534', bad: '#b91c1c', warning: '#a16207', neutral: '#1446a0' };
-    for (const f of graph.links) {
-      const { sy, ty, sx, tx, height: h } = f, cx = (sx + tx) / 2;
-      pdf.setFillColor(colors[f.tone]!);
-      pdf.path([
-        { op: 'm', c: [X(sx), Y(sy)] },
-        { op: 'c', c: [X(cx), Y(sy), X(cx), Y(ty), X(tx), Y(ty)] },
-        { op: 'l', c: [X(tx), Y(ty + h)] },
-        { op: 'c', c: [X(cx), Y(ty + h), X(cx), Y(sy + h), X(sx), Y(sy + h)] },
-        { op: 'h', c: [] }
-      ]).fill();
-    }
-    for (const node of graph.nodes) {
-      pdf.setFillColor(colors[node.tone]!); pdf.rect(X(node.x), Y(node.y), 14 * scale, node.height * scale, 'F');
-      pdf.setFontSize(Math.max(4, 12 * scale)); pdf.setTextColor(30, 41, 59);
-      const name = node.label.length > 29 ? `${node.label.slice(0, 26)}...` : node.label;
-      pdf.text(printable(`${name}: ${node.count}`), X(node.x), Y(node.y - 8));
-    }
-    pdf.setFontSize(8);
-    ['Sources', 'Source queues', 'Dispatch / destination', 'Outcomes'].forEach((label, i) => pdf.text(label, X([24, 300, 590, 890][i]!), Y(24)));
-    y = origin + graph.height * scale + 20;
-    line('Queue-node counts are arrivals, including rejected work. Queue-full rejections and queued expiry branch at the source queue. In-flight expiry branches after dispatch; it cannot interrupt physical traffic.', 9);
-  } else line('No work offered in this sample.');
-  line(`Generated I-Am: ${q.discovery.sent}/${q.discovery.expected} physically sent/expected; ${q.discovery.rejected} rejected, ${q.discovery.timedOut} expired, ${q.discovery.pending} pending.`, 9);
+  heading(`${scopeLabel}: diagram outcome counts`);
+  for (const outcome of flow.outcomes) line(`${outcome.label}: ${outcome.count}`);
   page(); heading('Trunk and queue configuration');
   line(`${input.baudRate} baud | Max Master ${input.maxMaster} | default Max Info Frames ${input.maxInfoFrames} | ${input.devices.length} stations`);
   line(`Queue limit ${input.queueDepth ?? 100} waiting/station; timeout ${input.timeoutMs ?? 3000} ms (${input.timeoutScope ?? 'transaction'} scope).`);
@@ -96,8 +96,8 @@ export async function createMstpPdf(config: MstpConfig) {
   line('Includes 8N1 framing, data/token overhead, turnaround, and amortized PFM scans. APDU and routed NPDU sizes are editable estimates. Segmentation, retries, CRC faults, lost tokens, proxy discovery, Reply Postponed, external bandwidth and concurrency are excluded. External reply processing is constrained to the immediate-reply model.');
   line('Download the companion JSON configuration to restore and recompute the simulation. PDF results are a snapshot; future simulator versions may change estimates.');
   for (let i = 1; i <= pdf.getNumberOfPages(); i++) {
-    pdf.setPage(i); pdf.setFontSize(8); pdf.setTextColor(71, 85, 105);
-    pdf.text(`BACnet Studio | MS/TP report | ${i} / ${pdf.getNumberOfPages()}`, 40, 823);
+    pdf.setPage(i); pdf.setFontSize(8); pdf.setTextColor(diagram.muted);
+    pdf.text(`BACnet Studio | MS/TP report | ${i} / ${pdf.getNumberOfPages()}`, 40, pdf.internal.pageSize.getHeight() - 18);
   }
   pdf.setProperties({ title: config.title || 'MS/TP simulation', author: 'ACE IoT', subject: 'MS/TP configuration and sampled simulation results' });
   return pdf;

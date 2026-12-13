@@ -6,11 +6,12 @@
       <label>Scenario<select v-model="preset" @change="loadPreset"><option v-if="preset === 'custom'" value="custom" disabled>Restored configuration</option><option value="supervisor">Supervisor: 1 request/sec per device</option><option value="distributed">Every device polls</option><option value="sparse">Sparse MACs, busy supervisor</option><option value="quiet">All devices listening</option></select></label>
     </div>
 
+    <PdfExportDialog id="mstp-pdf-export" ref="pdfDialog" v-model:theme="pdfTheme" dark-description="Matches the simulator flow diagram" @export="exportPdf"><p class="field-hint">Exports the current traffic selection and node detail, including the full diagram height.</p></PdfExportDialog>
     <div class="mstp-file-actions">
       <label>Simulation name<input v-model="simulationTitle" maxlength="160" aria-label="Simulation name"></label>
       <AppButton :disabled="!result.valid" @click="saveConfig">Save configuration</AppButton>
       <AppButton :disabled="loadingConfig" @click="configFile?.click()">{{ loadingConfig ? 'Restoring…' : 'Restore configuration' }}</AppButton>
-      <AppButton :disabled="!result.valid || exportingPdf" @click="exportPdf">{{ exportingPdf ? 'Building PDF…' : 'Export PDF' }}</AppButton>
+      <AppButton :disabled="!result.valid || exportingPdf" @click="pdfDialog?.open()">{{ exportingPdf ? 'Building PDF…' : 'Export PDF' }}</AppButton>
       <input ref="configFile" type="file" class="sr-only" tabindex="-1" accept="application/json,.json" aria-label="Restore MS/TP configuration file" @change="restoreConfig">
     </div>
     <p v-if="fileNotice" :role="fileError ? 'alert' : 'status'" :class="{ 'mstp-file-error': fileError }">{{ fileNotice }}</p>
@@ -54,7 +55,7 @@
         <MstpMetric label="Pending work" :value="number(result.queue.pending, 0)" :tone="result.queue.pending > 0 ? 'warning' : 'neutral'" :status="result.queue.pending > 0 ? 'Still queued or in flight' : 'No unfinished work'" hint="Not counted as a timeout or failure before its deadline" />
       </div>
       <p class="field-hint">Queue sample: {{ number(result.queue.sampleSeconds) }} seconds · {{ result.queue.offered }} total work items = {{ result.queue.completed }} completed + {{ result.queue.rejected }} rejected + {{ result.queue.timedOut }} timed out + {{ result.queue.pending }} pending. Totals include automatic I-Am. {{ result.queue.projected ? 'Longer windows project the observed request completion rate.' : '' }} {{ result.queue.eventLimitReached ? 'Sample shortened by the event budget; it may not represent sustained behavior.' : '' }}</p>
-      <MstpRequestFlow :queue="result.queue" :input="{ ...settings, devices, schedulers }" />
+      <MstpRequestFlow ref="requestFlow" :queue="result.queue" :input="{ ...settings, devices, schedulers }" />
       <details><summary>Unconstrained token-budget reference</summary><p class="field-hint">Estimated rotation {{ number(result.rotationMs) }} ms · {{ number(result.capacity) }} work items/sec with every participating sender continuously backlogged. Includes expected discovery fan-out and mixed frame sizes, but excludes queue limits and deadlines. This reference is not the successful request rate.</p></details>
     </div>
     <MstpSchedulerEditor :schedulers="schedulers" :devices="devices" :results="result.valid ? result.queue.schedulers : undefined" @add="addScheduler" @remove="removeScheduler" />
@@ -113,6 +114,7 @@ import { computed, reactive, ref } from 'vue';
 import MstpSchedulerEditor from './MstpSchedulerEditor.vue';
 import MstpMetric from './MstpMetric.vue';
 import MstpRequestFlow from './MstpRequestFlow.vue';
+import PdfExportDialog from './diagram/dialogs/PdfExportDialog.vue';
 import { parseMstpConfig, mstpFilename, type MstpConfig } from '../lib/mstp-config';
 import AppButton from './AppButton.vue';
 import { mstpHealth } from '../lib/mstp-health';
@@ -127,6 +129,9 @@ const fileNotice = ref('');
 const fileError = ref(false);
 const loadingConfig = ref(false);
 const exportingPdf = ref(false);
+const pdfTheme = ref<'light' | 'dark'>('light');
+const pdfDialog = ref<{ open: () => void; close: () => void } | null>(null);
+const requestFlow = ref<InstanceType<typeof MstpRequestFlow> | null>(null);
 const settings = reactive({ baudRate: 38400, maxMaster: 7, maxInfoFrames: 10, confirmed: true,
   requestBytes: 20, responseBytes: 60, npduBytes: 2, replyDelayMs: 2, tokenUseDelayMs: 1,
   usageTimeoutMs: 20, durationSeconds: 60, queueDepth: 100, timeoutMs: 3000, timeoutScope: 'transaction' as 'transaction' | 'reply' });
@@ -178,11 +183,14 @@ async function restoreConfig(event: Event) {
   finally { loadingConfig.value = false; element.value = ''; }
 }
 async function exportPdf() {
+  pdfDialog.value?.close();
   exportingPdf.value = true;
   try {
     const config = snapshot();
+    if (!requestFlow.value) throw new Error('The request flow is unavailable.');
+    const diagram = await requestFlow.value.exportImage(pdfTheme.value);
     const { createMstpPdf } = await import('../lib/export-mstp-pdf');
-    const pdf = await createMstpPdf(config);
+    const pdf = await createMstpPdf(config, diagram);
     pdf.save(`${mstpFilename(config.title)}.pdf`);
     notice('Simulation PDF report downloaded.');
   } catch (error) { notice(error instanceof Error ? error.message : 'Could not export the PDF report.', true); }

@@ -4,6 +4,11 @@ import { createMstpScheduler } from './mstp-schedulers';
 import { calculateMstpThroughput } from './mstp-throughput';
 import { mstpFlowGraph } from './mstp-flow';
 import { createMstpPdf } from './export-mstp-pdf';
+import type { MstpDiagramImage } from './mstp-diagram-image';
+
+const chart: MstpDiagramImage = { theme: 'light', scope: 'all', allNodes: false, width: 1120, height: 900,
+  dataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC',
+  background: '#ffffff', panel: '#F1F5FA', text: '#2A2E3C', muted: '#4D5668' };
 
 function fixture() {
   return { format: 'bacnet-studio-mstp', version: 1, title: 'Campus trunk A', input: {
@@ -66,14 +71,44 @@ describe('MS/TP configuration and report', () => {
     const detail = mstpFlowGraph(result.queue, input, 'all', true);
     expect(detail.nodes.filter(n => n.stage === 2).map(n => n.id)).toEqual(expect.arrayContaining(['target-0', 'target-1', 'target-2', 'target-3']));
   });
-  it('exports a paginated vector PDF containing configuration, outcomes, scheduler results and router statistics', async () => {
+  it('exports a full-size chart followed by configuration, outcomes, scheduler results and router statistics', async () => {
     const raw = fixture();
     raw.input.devices = Array.from({ length: 80 }, (_, id) => ({ ...raw.input.devices[0], id, mac: id, name: `Station ${id}`, kind: id ? 'device' : 'router', role: id ? 'listener' : 'poller' }));
     raw.input.maxMaster = 79;
-    const pdf = await createMstpPdf(parseMstpConfig(raw));
+    const pdf = await createMstpPdf(parseMstpConfig(raw), chart);
     expect(pdf.getNumberOfPages()).toBeGreaterThan(5);
-    const output = pdf.output();
-    for (const phrase of ['Campus trunk A', 'All-work flow', 'Queue full: rejected', 'Station 79', 'External ingress', 'Model limits', 'ReadPropertyMultiple']) expect(output).toContain(phrase);
-    expect(output.startsWith('%PDF-')).toBe(true);
+    const content = pdf.internal.pages.join('\n');
+    for (const phrase of ['Campus trunk A', 'All work', 'Queue full: rejected', 'Station 79', 'External ingress', 'Model limits', 'ReadPropertyMultiple']) expect(content).toContain(phrase);
+    pdf.setPage(1);
+    expect(pdf.internal.pageSize.getWidth()).toBeCloseTo(920);
+    expect(pdf.internal.pageSize.getHeight()).toBeCloseTo(865);
+    expect(pdf.output().startsWith('%PDF-')).toBe(true);
+  });
+  it('preserves the chosen scope, node view and dark appearance throughout the report', async () => {
+    const pdf = await createMstpPdf(parseMstpConfig(fixture()), { ...chart, theme: 'dark', scope: 'scheduled', allNodes: true,
+      background: '#191C26', text: '#FFFFFF', muted: '#C4C8D4' });
+    const content = pdf.internal.pages.join('\n');
+    expect(content).toContain('Scheduled requests | All configured nodes | Dark');
+    // Every page starts with the dark surface, including continuation pages.
+    for (const page of pdf.internal.pages.slice(1)) expect(String(page)).toContain('0.1 0.11 0.15 rg');
+    await expect(createMstpPdf(parseMstpConfig(fixture()), { ...chart, dataUrl: null })).rejects.toThrow('Render the current');
+  });
+  it('keeps queue-outcome ribbons above destination nodes and labels in both detail views', () => {
+    const input = parseMstpConfig(fixture()).input;
+    const result = calculateMstpThroughput(input);
+    if (!result.valid) throw new Error(result.errors.join(' '));
+    for (const allNodes of [false, true]) for (const scope of ['scheduled', 'discovery', 'all'] as const) {
+      const graph = mstpFlowGraph(result.queue, input, scope, allNodes);
+      const destinations = graph.nodes.filter(n => n.stage === 2);
+      if (!destinations.length) continue;
+      const labelTop = Math.min(...destinations.map(n => n.y)) - 24;
+      const bypasses = graph.links.filter(l => ['rejected', 'expiredWaiting', 'pendingWaiting'].includes(l.target));
+      // Cubic control points share the endpoint Y values, so this bounds the
+      // entire ribbon, not just its intersection with the destination column.
+      for (const link of bypasses) expect(Math.max(link.sy, link.ty) + link.height).toBeLessThan(labelTop);
+      for (const link of graph.links.filter(l => destinations.some(n => n.id === l.source))) {
+        expect(Math.min(link.sy, link.ty)).toBeGreaterThan(labelTop);
+      }
+    }
   });
 });

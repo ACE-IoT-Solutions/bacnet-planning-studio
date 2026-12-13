@@ -74,16 +74,39 @@ export function mstpFlowGraph(queue: MstpQueue, input: MstpThroughputInput, scop
   const scale = total ? 270 / total : 0;
   const nodes: FlowNode[] = [];
   let height = 400;
-  for (let stage = 0; stage < 4; stage++) {
-    let y = 70;
+  const queueOutcomes = new Set(['rejected', 'expiredWaiting', 'pendingWaiting']);
+  function layout(stage: number, top: number, include = (_id: string) => true) {
+    let y = top;
     for (const n of nodeMap.values()) {
-      if (n.stage !== stage || !n.count && !(allNodes && n.stage === 2)) continue;
+      if (n.stage !== stage || !include(n.id) || !n.count && !(allNodes && n.stage === 2)) continue;
       const h = Math.max(24, n.count * scale);
       nodes.push({ ...n, x: [24, 300, 590, 890][stage]!, y, height: h });
       y += h + 34;
     }
     height = Math.max(height, y + 10);
+    return y;
   }
+  layout(0, 70);
+  layout(1, 70);
+  const bypassBottom = layout(3, 70, id => queueOutcomes.has(id));
+  const queueOffsets = new Map<string, number>();
+  let bypassSourceBottom = 70;
+  for (const edge of edges) {
+    const source = nodes.find(n => n.id === edge.source && n.stage === 1);
+    if (!source) continue;
+    const offset = queueOffsets.get(source.id) ?? 0;
+    const end = offset + edge.count * scale;
+    if (queueOutcomes.has(edge.target)) {
+      bypassSourceBottom = Math.max(bypassSourceBottom, source.y + (source.height - source.count * scale) / 2 + end);
+    }
+    queueOffsets.set(source.id, end);
+  }
+  // Queue outcomes skip dispatch. Reserve an upper corridor for their entire
+  // Bézier envelope, including their queue-side endpoints, so they cannot run
+  // through destination bars or labels. Dispatched outcomes share the lower lane.
+  const dispatchTop = bypassBottom > 70 ? Math.max(bypassSourceBottom, bypassBottom) + 24 : 70;
+  layout(2, dispatchTop);
+  layout(3, dispatchTop, id => !queueOutcomes.has(id));
   const usedOut = new Map<string, number>(), usedIn = new Map<string, number>();
   const links: FlowLink[] = edges.map(e => {
     const source = nodes.find(n => n.id === e.source)!, target = nodes.find(n => n.id === e.target)!;
