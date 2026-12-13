@@ -31,8 +31,8 @@ withDefaults(defineProps<{
   tone: 'secondary',
   radius: 28,
   iconSize: 26,
-  fill: '#20283b',
-  stroke: '#59657b',
+  fill: 'var(--app-node-bg)',
+  stroke: 'var(--ace-border-strong)',
   strokeWidth: 2,
   labelColor: 'var(--text-secondary)'
 });

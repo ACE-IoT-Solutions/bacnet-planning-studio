@@ -163,15 +163,15 @@ function nudge(direction: number) {
   align-items: stretch;
   gap: 0.35rem;
   width: 100%;
-  border: 1px solid var(--ace-border);
+  border: 1px solid var(--ace-control-border);
   border-radius: var(--ace-radius-md);
-  background: rgba(17, 19, 26, 0.74);
+  background: var(--ace-control-bg);
   padding: 0.25rem;
   transition: border-color 140ms ease, box-shadow 140ms ease;
 }
 
 .ace-number-input:focus-within {
-  border-color: rgba(173, 252, 249, 0.62);
+  border-color: var(--ace-focus-border);
   box-shadow: 0 0 0 3px var(--ace-focus);
 }
 

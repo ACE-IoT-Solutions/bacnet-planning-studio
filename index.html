@@ -7,6 +7,22 @@
   <meta name="application-name" content="BACnet Studio by ACE IoT">
   <meta name="description" content="Plan, diagram, calculate, and troubleshoot BACnet networks with BBMD, BDT, FDR, BACnet/SC, subnet, and connectivity modeling tools from ACE IoT.">
   <meta name="theme-color" content="#2a2e3c">
+  <script id="ace-theme-bootstrap">
+    // Resolve the saved appearance before CSS paints; dark remains the app default.
+    (() => {
+      let preference = 'dark';
+      try {
+        const saved = localStorage.getItem('ace-bacnet-theme');
+        if (['system', 'light', 'dark'].includes(saved)) preference = saved;
+      } catch {}
+      const theme = preference === 'system'
+        ? (window.matchMedia?.('(prefers-color-scheme: dark)').matches === false ? 'light' : 'dark')
+        : preference;
+      document.documentElement.dataset.aceThemePreference = preference;
+      document.documentElement.dataset.aceTheme = theme;
+      document.querySelector('meta[name="theme-color"]').content = theme === 'light' ? '#F4F7FB' : '#11131A';
+    })();
+  </script>
   <meta property="og:title" content="BACnet Studio by ACE IoT">
   <meta property="og:description" content="Plan, diagram, validate, and troubleshoot BACnet networks in one interactive workspace.">
   <meta property="og:type" content="website">

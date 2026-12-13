@@ -80,7 +80,7 @@ const accessibleLabel = computed(
 
 <style scoped>
 .ace-svg-device-card rect {
-  fill: #1a2238;
+  fill: var(--app-node-bg);
   stroke: var(--border-color);
   stroke-width: 2px;
 }

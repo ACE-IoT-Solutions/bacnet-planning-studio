@@ -35,7 +35,7 @@
       <div style="display: flex; flex-direction: column; gap: 1rem;">
         <div style="display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 0.5rem; flex-wrap: wrap; width: 100%;">
           <div style="display: flex; align-items: center; gap: 1.5rem; flex-wrap: wrap;">
-            <h3 style="font-family: var(--font-heading); font-size: 1.15rem; color: #fff; margin: 0;">Configured Networks</h3>
+            <h3 style="font-family: var(--font-heading); font-size: 1.15rem; color: var(--ace-text); margin: 0;">Configured Networks</h3>
             <AceToggle v-model="splitHorizon" label="Split horizon routing" />
             <AceToggle v-model="advancedBacnetPorts" label="Advanced BACnet/IP ports" description="Configure multiple B/IP networks on one IP subnet" />
           </div>
@@ -63,7 +63,7 @@
             </AppButton>
 
             <!-- Utility Action: Clear All (Subtle Red Outline/Glass) -->
-            <AppButton variant="default" @click="clearAllSubnets" style="flex: none; min-width: auto; height: 38px; padding: 0 1.25rem; font-size: 0.85rem; border-radius: var(--radius-md); border-color: rgba(239, 68, 68, 0.45); color: #f87171;" title="Clear All Subnets">
+            <AppButton variant="default" @click="clearAllSubnets" style="flex: none; min-width: auto; height: 38px; padding: 0 1.25rem; font-size: 0.85rem; border-radius: var(--radius-md); border-color: rgba(239, 68, 68, 0.45); color: var(--ace-danger-text);" title="Clear All Subnets">
               <span style="white-space: nowrap;">Clear All</span>
             </AppButton>
           </div>
@@ -73,7 +73,7 @@
           <!-- Subnet Card -->
           <div v-for="sub in subnets" :key="sub.id" class="planner-subnet-card">
             <div class="planner-card-header">
-              <input type="text" v-model="sub.name" style="font-family: var(--font-heading); font-weight: bold; font-size: 1rem; border: none; background: transparent; color: #fff; width: 80%; padding: 0.2rem; border-bottom: 1px dashed transparent;" placeholder="Subnet Name">
+              <input type="text" v-model="sub.name" style="font-family: var(--font-heading); font-weight: bold; font-size: 1rem; border: none; background: transparent; color: var(--ace-text); width: 80%; padding: 0.2rem; border-bottom: 1px dashed transparent;" placeholder="Subnet Name">
               <button class="planner-btn-delete" title="Delete Subnet" @click="deleteSubnet(sub.id)">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width: 16px; height: 16px;"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>
               </button>
@@ -81,7 +81,7 @@
 
             <div class="form-group" style="margin: 0 0 0.8rem; max-width: 240px;">
               <label style="font-size: 0.72rem; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">Datalink type</label>
-              <select v-model="sub.networkType" @change="handleNetworkTypeChange(sub)" style="width: 100%; padding: 0.4rem; background: rgba(0,0,0,0.3); border: 1px solid var(--border-color); color: #fff; border-radius: var(--radius-sm);">
+              <select v-model="sub.networkType" @change="handleNetworkTypeChange(sub)" style="width: 100%; padding: 0.4rem; background: var(--app-inset-bg); border: 1px solid var(--border-color); color: var(--ace-text); border-radius: var(--radius-sm);">
                 <option value="bacnet-ip">IP subnet</option><option value="mstp">BACnet MS/TP</option><option value="arcnet">BACnet ARCNET</option>
               </select>
             </div>
@@ -92,8 +92,8 @@
                   <div class="form-group" style="margin-bottom: 0; flex: 1.8;">
                     <label style="font-size: 0.72rem; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">Subnet IP & Mask</label>
                     <div style="display: flex; gap: 0.3rem; align-items: center;">
-                      <input type="text" v-model="sub.ip" style="flex: 2; padding: 0.35rem; background: rgba(0,0,0,0.3); border: 1px solid var(--border-color); color: #fff; border-radius: var(--radius-sm); font-size: 0.82rem;" placeholder="e.g. 192.168.1.0">
-                      <select v-model.number="sub.cidr" style="flex: 1.2; padding: 0.35rem; background: rgba(0,0,0,0.3); border: 1px solid var(--border-color); color: #fff; border-radius: var(--radius-sm); font-size: 0.82rem;">
+                      <input type="text" v-model="sub.ip" style="flex: 2; padding: 0.35rem; background: var(--app-inset-bg); border: 1px solid var(--border-color); color: var(--ace-text); border-radius: var(--radius-sm); font-size: 0.82rem;" placeholder="e.g. 192.168.1.0">
+                      <select v-model.number="sub.cidr" style="flex: 1.2; padding: 0.35rem; background: var(--app-inset-bg); border: 1px solid var(--border-color); color: var(--ace-text); border-radius: var(--radius-sm); font-size: 0.82rem;">
                         <option v-for="c in cidrOptions" :key="c" :value="c">/{{ c }}</option>
                       </select>
                     </div>
@@ -101,50 +101,50 @@
 
                   <div class="form-group" style="margin-bottom: 0; flex: 0.8;">
                     <label style="font-size: 0.72rem; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">VLAN ID</label>
-                    <input type="number" v-model.number="sub.vlan" min="1" max="4094" style="width: 100%; padding: 0.35rem; background: rgba(0,0,0,0.3); border: 1px solid var(--border-color); color: #fff; border-radius: var(--radius-sm); font-size: 0.82rem;" placeholder="e.g. 10">
+                    <input type="number" v-model.number="sub.vlan" min="1" max="4094" style="width: 100%; padding: 0.35rem; background: var(--app-inset-bg); border: 1px solid var(--border-color); color: var(--ace-text); border-radius: var(--radius-sm); font-size: 0.82rem;" placeholder="e.g. 10">
                   </div>
 
                   <div v-if="advancedBacnetPorts" class="form-group" style="margin-bottom: 0; flex: 1;">
                     <label style="font-size: 0.72rem; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">BACnet Port</label>
-                    <input type="number" v-model.number="sub.port" min="1024" max="65535" style="width: 100%; padding: 0.35rem; background: rgba(0,0,0,0.3); border: 1px solid var(--border-color); color: #fff; border-radius: var(--radius-sm); font-size: 0.82rem;" placeholder="47808">
+                    <input type="number" v-model.number="sub.port" min="1024" max="65535" style="width: 100%; padding: 0.35rem; background: var(--app-inset-bg); border: 1px solid var(--border-color); color: var(--ace-text); border-radius: var(--radius-sm); font-size: 0.82rem;" placeholder="47808">
                   </div>
                   <div v-if="advancedBacnetPorts" class="form-group" style="margin-bottom: 0; flex: 1;">
                     <label style="font-size: 0.72rem; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">BACnet Network</label>
-                    <input type="number" v-model.number="sub.bacnetNetworkNumber" min="1" max="65534" style="width: 100%; padding: 0.35rem; background: rgba(0,0,0,0.3); border: 1px solid var(--border-color); color: #fff; border-radius: var(--radius-sm); font-size: 0.82rem;" placeholder="1001">
+                    <input type="number" v-model.number="sub.bacnetNetworkNumber" min="1" max="65534" style="width: 100%; padding: 0.35rem; background: var(--app-inset-bg); border: 1px solid var(--border-color); color: var(--ace-text); border-radius: var(--radius-sm); font-size: 0.82rem;" placeholder="1001">
                   </div>
                 </div>
 
                 <div class="form-group" style="margin-bottom: 0;">
                   <label style="font-size: 0.75rem; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">Gateway Host Offset (.{{ sub.gatewayOffset }})</label>
                   <div style="display: flex; gap: 0.5rem; align-items: center;">
-                    <input type="number" v-model.number="sub.gatewayOffset" min="1" max="254" style="width: 70px; padding: 0.35rem; background: rgba(0,0,0,0.3); border: 1px solid var(--border-color); color: #fff; border-radius: var(--radius-sm);">
-                    <span style="font-size: 0.8rem; color: var(--text-secondary);">IP: <strong style="color: #fff;">{{ getOffsetIp(sub.ip, sub.cidr, sub.gatewayOffset) || 'Invalid' }}</strong></span>
+                    <input type="number" v-model.number="sub.gatewayOffset" min="1" max="254" style="width: 70px; padding: 0.35rem; background: var(--app-inset-bg); border: 1px solid var(--border-color); color: var(--ace-text); border-radius: var(--radius-sm);">
+                    <span style="font-size: 0.8rem; color: var(--text-secondary);">IP: <strong style="color: var(--ace-text);">{{ getOffsetIp(sub.ip, sub.cidr, sub.gatewayOffset) || 'Invalid' }}</strong></span>
                   </div>
                 </div>
 
                 <div class="form-group" style="margin-bottom: 0; margin-top: 0.25rem;">
                   <label style="font-size: 0.72rem; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">Planned Device Count (for Construction)</label>
                   <div style="display: flex; gap: 0.5rem; align-items: center;">
-                    <input type="number" v-model.number="sub.plannedDevices" min="0" max="65530" style="width: 100px; padding: 0.35rem; background: rgba(0,0,0,0.3); border: 1px solid var(--border-color); color: #fff; border-radius: var(--radius-sm); font-size: 0.82rem;" placeholder="e.g. 20">
+                    <input type="number" v-model.number="sub.plannedDevices" min="0" max="65530" style="width: 100px; padding: 0.35rem; background: var(--app-inset-bg); border: 1px solid var(--border-color); color: var(--ace-text); border-radius: var(--radius-sm); font-size: 0.82rem;" placeholder="e.g. 20">
                     <AppButton variant="secondary" style="padding: 0.35rem 0.65rem; font-size: 0.75rem; flex: none; min-width: auto; height: auto;" @click.prevent="autoSizeSubnet(sub)">Auto-Size</AppButton>
                   </div>
                 </div>
               </div>
 
               <!-- Right Column: BACnet Configuration -->
-              <div style="display: flex; flex-direction: column; gap: 0.6rem; border-left: 1px solid rgba(255, 255, 255, 0.05); padding-left: 1rem;">
+              <div style="display: flex; flex-direction: column; gap: 0.6rem; border-left: 1px solid var(--ace-border); padding-left: 1rem;">
                 <!-- BBMD configuration -->
                 <AceToggle :model-value="sub.bbmdEnabled" label="Enable BBMD router" @update:model-value="handleBbmdToggle(sub, $event)" />
 
                 <div v-if="sub.bbmdEnabled" style="margin-left: 1.25rem;">
                   <label style="font-size: 0.7rem; color: var(--text-muted); display: block; margin-bottom: 0.2rem;">BBMD Host Offset (.{{ sub.bbmdOffset }})</label>
                   <div style="display: flex; gap: 0.5rem; align-items: center; margin-bottom: 0.5rem;">
-                    <input type="number" v-model.number="sub.bbmdOffset" min="1" max="254" style="width: 70px; padding: 0.25rem; background: rgba(0,0,0,0.3); border: 1px solid var(--border-color); color: #fff; border-radius: var(--radius-sm); font-size: 0.8rem;">
-                    <span style="font-size: 0.75rem; color: var(--text-secondary);">IP: <strong style="color: #fff;">{{ getOffsetIp(sub.ip, sub.cidr, sub.bbmdOffset) || 'Invalid' }}</strong></span>
+                    <input type="number" v-model.number="sub.bbmdOffset" min="1" max="254" style="width: 70px; padding: 0.25rem; background: var(--app-inset-bg); border: 1px solid var(--border-color); color: var(--ace-text); border-radius: var(--radius-sm); font-size: 0.8rem;">
+                    <span style="font-size: 0.75rem; color: var(--text-secondary);">IP: <strong style="color: var(--ace-text);">{{ getOffsetIp(sub.ip, sub.cidr, sub.bbmdOffset) || 'Invalid' }}</strong></span>
                   </div>
 
                   <!-- Split Horizon Targets selection -->
-                  <div v-if="splitHorizon" style="margin-top: 0.5rem; padding-top: 0.4rem; border-top: 1px dashed rgba(255,255,255,0.08);">
+                  <div v-if="splitHorizon" style="margin-top: 0.5rem; padding-top: 0.4rem; border-top: 1px dashed var(--ace-border);">
                     <label style="font-size: 0.72rem; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">Route Broadcasts to BBMDs:</label>
                     <div style="display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.75rem;">
                       <div v-for="obs in otherBbmdSubnets(sub)" :key="obs.id">
@@ -159,7 +159,7 @@
                 <AceToggle :model-value="sub.bmsPlaced" label="Host BMS server here" @update:model-value="toggleBmsPlaced(sub)" />
 
                 <div v-if="sub.bmsPlaced" style="margin-left: 1.25rem; margin-top: 0.2rem;">
-                  <span style="font-size: 0.75rem; color: var(--text-secondary); display: block; margin-bottom: 0.25rem;">BMS IP: <strong style="color: #fff;">{{ getOffsetIp(sub.ip, sub.cidr, getBmsHostOffset(sub)) || 'Invalid' }}</strong> (.{{ getBmsHostOffset(sub) }})</span>
+                  <span style="font-size: 0.75rem; color: var(--text-secondary); display: block; margin-bottom: 0.25rem;">BMS IP: <strong style="color: var(--ace-text);">{{ getOffsetIp(sub.ip, sub.cidr, getBmsHostOffset(sub)) || 'Invalid' }}</strong> (.{{ getBmsHostOffset(sub) }})</span>
                   <div class="device-service-selection"><AceCheckbox :model-value="Boolean(sub.bmsUsesBacnetIp)" label="BACnet/IP" @update:model-value="sub.bmsUsesBacnetIp = $event" /><AceCheckbox :model-value="Boolean(sub.bmsUsesBacnetSc)" label="BACnet/SC" @update:model-value="sub.bmsUsesBacnetSc = $event" /></div>
                   <span v-if="sub.bmsRole === 'bbmd'" class="field-hint">The BMS owns the configured BBMD address.</span>
 
@@ -173,7 +173,7 @@
                       <input type="radio" :name="'bms-role-' + sub.id" v-model="sub.bmsRole" value="fdr" :disabled="otherBbmdSubnets(sub).length === 0">
                       Register as FDR client to BBMD:
                     </label>
-                    <select v-if="sub.bmsRole === 'fdr'" v-model="sub.fdrTargetSubnetId" style="margin-left: 1.25rem; padding: 0.15rem 0.3rem; font-size: 0.7rem; background: #000; color: #fff; border: 1px solid var(--border-color); border-radius: var(--radius-sm); max-width: 180px;">
+                    <select v-if="sub.bmsRole === 'fdr'" v-model="sub.fdrTargetSubnetId" style="margin-left: 1.25rem; padding: 0.15rem 0.3rem; font-size: 0.7rem; background: var(--app-inset-bg); color: var(--ace-text); border: 1px solid var(--border-color); border-radius: var(--radius-sm); max-width: 180px;">
                       <option v-for="t in otherBbmdSubnets(sub)" :key="t.id" :value="t.id">{{ t.name }}</option>
                     </select>
                     <label style="display: flex; align-items: center; gap: 0.4rem; cursor: pointer; margin: 0;">
@@ -255,7 +255,7 @@
               </div>
             </details>
           </div>
-          <div v-if="subnets.length === 0" style="text-align: center; color: var(--text-muted); padding: 2rem; background: rgba(255,255,255,0.02); border-radius: var(--radius-md); border: 1px dashed var(--border-color);">
+          <div v-if="subnets.length === 0" style="text-align: center; color: var(--text-muted); padding: 2rem; background: var(--ace-surface-hover); border-radius: var(--radius-md); border: 1px dashed var(--border-color);">
             No networks added. Click "Add Network" to start designing.
           </div>
         </div>
@@ -289,14 +289,14 @@
             </div>
           </div>
 
-          <div style="background: rgba(0, 0, 0, 0.25); border: 1px solid var(--border-color); border-radius: var(--radius-sm); padding: 0.85rem;">
+          <div style="background: var(--app-inset-bg); border: 1px solid var(--border-color); border-radius: var(--radius-sm); padding: 0.85rem;">
             <h4 style="font-size: 0.75rem; font-weight: bold; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin: 0 0 0.4rem 0;">BMS Server Placement</h4>
-            <div id="planner-preview-bms-status" style="font-size: 0.85rem; color: #fff; line-height: 1.4;">
+            <div id="planner-preview-bms-status" style="font-size: 0.85rem; color: var(--ace-text); line-height: 1.4;">
               {{ bmsStatus }}
             </div>
           </div>
 
-          <div style="background: rgba(0, 0, 0, 0.25); border: 1px solid var(--border-color); border-radius: var(--radius-sm); padding: 0.85rem;">
+          <div style="background: var(--app-inset-bg); border: 1px solid var(--border-color); border-radius: var(--radius-sm); padding: 0.85rem;">
             <h4 style="font-size: 0.75rem; font-weight: bold; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin: 0 0 0.4rem 0;">Broadcast Distribution Table (BDT) Schedule</h4>
             <div id="planner-preview-bdt" style="font-size: 0.8rem; color: var(--text-secondary); line-height: 1.45; font-family: var(--font-mono);">
               <div v-if="bdtScheduleData.length === 0">
@@ -331,7 +331,7 @@
           <p style="font-size: 0.8rem; color: var(--text-muted); margin: 0;">
             Below is a live preview of the Excel sheets and layout:
           </p>
-          <div id="planner-preview-sheets-structure" style="display: flex; flex-direction: column; gap: 0.5rem; font-size: 0.8rem; background: rgba(0, 0, 0, 0.2); border: 1px solid var(--border-color); padding: 0.75rem; border-radius: var(--radius-sm);">
+          <div id="planner-preview-sheets-structure" style="display: flex; flex-direction: column; gap: 0.5rem; font-size: 0.8rem; background: var(--app-inset-bg); border: 1px solid var(--border-color); padding: 0.75rem; border-radius: var(--radius-sm);">
             <div><strong>1. "Network Summary"</strong> (Master schedule, BDT overview)</div>
             <div v-for="(sheet, idx) in sheetStructureData" :key="idx">
               <strong>{{ sheet.index }}. "{{ sheet.name }}"</strong> (VLAN {{ sheet.vlan }} | Port {{ sheet.port }} | pre-populating {{ sheet.limit }} planned IPs)
@@ -343,10 +343,10 @@
     </div>
 
     <!-- Setup Wizard Modal -->
-    <div v-if="showWizard" style="position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, 0.7); backdrop-filter: blur(5px); display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 1.5rem;">
+    <div v-if="showWizard" style="position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: var(--ace-overlay); backdrop-filter: blur(5px); display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 1.5rem;">
       <div class="glass-card" style="width: 100%; max-width: 500px; padding: 1.5rem; display: flex; flex-direction: column; gap: 1.25rem; border: 1px solid var(--border-color); box-shadow: 0 20px 25px -5px rgba(0,0,0,0.5);">
         <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color); padding-bottom: 0.75rem;">
-          <h3 style="font-family: var(--font-heading); font-size: 1.2rem; color: #fff; margin: 0; display: flex; align-items: center; gap: 0.5rem;">
+          <h3 style="font-family: var(--font-heading); font-size: 1.2rem; color: var(--ace-text); margin: 0; display: flex; align-items: center; gap: 0.5rem;">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 20px; height: 20px; color: var(--primary);"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"></path></svg>
             Quick Setup Wizard
           </h3>
@@ -363,18 +363,18 @@
         <div style="display: flex; flex-direction: column; gap: 0.85rem;">
           <div class="form-group" style="margin: 0;">
             <label style="font-size: 0.75rem; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">Starting IP Address</label>
-            <input type="text" v-model="wizardStartIp" style="width: 100%; padding: 0.45rem; background: rgba(0,0,0,0.3); border: 1px solid var(--border-color); color: #fff; border-radius: var(--radius-sm); font-size: 0.85rem;" placeholder="e.g. 192.168.1.0">
+            <input type="text" v-model="wizardStartIp" style="width: 100%; padding: 0.45rem; background: var(--app-inset-bg); border: 1px solid var(--border-color); color: var(--ace-text); border-radius: var(--radius-sm); font-size: 0.85rem;" placeholder="e.g. 192.168.1.0">
           </div>
 
           <div style="display: flex; gap: 0.75rem;">
             <div class="form-group" style="margin: 0; flex: 1;">
               <label style="font-size: 0.75rem; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">Number of Subnets</label>
-              <input type="number" v-model.number="wizardSubnetCount" min="1" max="24" style="width: 100%; padding: 0.45rem; background: rgba(0,0,0,0.3); border: 1px solid var(--border-color); color: #fff; border-radius: var(--radius-sm); font-size: 0.85rem;">
+              <input type="number" v-model.number="wizardSubnetCount" min="1" max="24" style="width: 100%; padding: 0.45rem; background: var(--app-inset-bg); border: 1px solid var(--border-color); color: var(--ace-text); border-radius: var(--radius-sm); font-size: 0.85rem;">
             </div>
 
             <div class="form-group" style="margin: 0; flex: 1.2;">
               <label style="font-size: 0.75rem; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">Subnet Size / Mask</label>
-              <select v-model.number="wizardSubnetCidr" style="width: 100%; padding: 0.45rem; background: rgba(0,0,0,0.3); border: 1px solid var(--border-color); color: #fff; border-radius: var(--radius-sm); font-size: 0.85rem;">
+              <select v-model.number="wizardSubnetCidr" style="width: 100%; padding: 0.45rem; background: var(--app-inset-bg); border: 1px solid var(--border-color); color: var(--ace-text); border-radius: var(--radius-sm); font-size: 0.85rem;">
                 <option v-for="c in cidrOptions" :key="c" :value="c">/{{ c }} ({{ Math.max(0, Math.pow(2, 32 - c) - 2) }} hosts)</option>
               </select>
             </div>
@@ -383,12 +383,12 @@
           <div style="display: flex; gap: 0.75rem;">
             <div class="form-group" style="margin: 0; flex: 1;">
               <label style="font-size: 0.75rem; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">Devices Per Subnet</label>
-              <input type="number" v-model.number="wizardDevicesPerSubnet" min="0" style="width: 100%; padding: 0.45rem; background: rgba(0,0,0,0.3); border: 1px solid var(--border-color); color: #fff; border-radius: var(--radius-sm); font-size: 0.85rem;">
+              <input type="number" v-model.number="wizardDevicesPerSubnet" min="0" style="width: 100%; padding: 0.45rem; background: var(--app-inset-bg); border: 1px solid var(--border-color); color: var(--ace-text); border-radius: var(--radius-sm); font-size: 0.85rem;">
             </div>
 
             <div class="form-group" style="margin: 0; flex: 1;">
               <label style="font-size: 0.75rem; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">Naming Prefix</label>
-              <input type="text" v-model="wizardNamingPrefix" style="width: 100%; padding: 0.45rem; background: rgba(0,0,0,0.3); border: 1px solid var(--border-color); color: #fff; border-radius: var(--radius-sm); font-size: 0.85rem;" placeholder="e.g. Subnet">
+              <input type="text" v-model="wizardNamingPrefix" style="width: 100%; padding: 0.45rem; background: var(--app-inset-bg); border: 1px solid var(--border-color); color: var(--ace-text); border-radius: var(--radius-sm); font-size: 0.85rem;" placeholder="e.g. Subnet">
             </div>
           </div>
         </div>

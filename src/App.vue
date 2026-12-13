@@ -4,7 +4,8 @@
     <!-- Header -->
     <header>
       <div class="logo-section">
-        <img class="brand-logo brand-logo-header" :src="brandLogoWhiteUrl" alt="" aria-hidden="true">
+        <img class="brand-logo brand-logo-header brand-on-dark" :src="brandLogoWhiteUrl" alt="" aria-hidden="true">
+        <img class="brand-logo brand-logo-header brand-on-light" :src="brandLogoUrl" alt="" aria-hidden="true">
         <h1 class="visually-hidden">BACnet Studio by ACE IoT</h1>
       </div>
       <p class="subtitle">Plan, diagram, validate, and troubleshoot BACnet networks in one interactive workspace from ACE IoT.</p>
@@ -13,6 +14,7 @@
         <a href="./capabilities.json">Capabilities</a>
         <a href="./llms.txt">llms.txt</a>
       </nav>
+      <AppearanceControl />
     </header>
 
     <!-- Navigation Tabs -->
@@ -94,7 +96,8 @@
     <!-- Footer -->
     <footer>
       <div class="footer-logo" style="display: flex; align-items: center; gap: 0.75rem;">
-        <img class="brand-logo brand-logo-footer" :src="brandLogoWhiteUrl" alt="BACnet Studio by ACE IoT">
+        <img class="brand-logo brand-logo-footer brand-on-dark" :src="brandLogoWhiteUrl" alt="BACnet Studio by ACE IoT">
+        <img class="brand-logo brand-logo-footer brand-on-light" :src="brandLogoUrl" alt="BACnet Studio by ACE IoT">
       </div>
       <p>Designed for control engineers, network integrators, and building automation specialists. &copy; 2026. Hosted on GitHub Pages via Actions.</p>
       <p class="footer-resource-links"><a href="./agent-guide.html">Agent &amp; data access</a><span aria-hidden="true">·</span><a href="./capabilities.json">Capability manifest</a><span aria-hidden="true">·</span><a href="./schemas/diagram-project-v2.schema.json">Diagram schema</a><span aria-hidden="true">·</span><a href="./schemas/planner-project-v2.schema.json">Planner schema</a></p>
@@ -117,7 +120,9 @@ import NetworkDiagramPage from './components/NetworkDiagramPage.vue';
 import GlossaryPage from './components/GlossaryPage.vue';
 import AceNetworkIconSymbols from './components/AceNetworkIconSymbols.vue';
 import SignupBanner from './components/SignupBanner.vue';
+import AppearanceControl from './components/AppearanceControl.vue';
 import brandLogoWhiteUrl from './assets/brand/bacnet-studio-white.svg';
+import brandLogoUrl from './assets/brand/bacnet-studio.svg';
 
 interface LogEntry {
   text: string;
@@ -129,7 +134,8 @@ type AppTab = 'calculator' | 'primer' | 'planner' | 'diagram' | 'quiz' | 'glossa
 const activeTab = ref<AppTab>('planner');
 const glossaryTarget = ref<string | null>(null);
 const signupVisible = ref(false);
-const advancedBacnetPorts = ref(localStorage.getItem('ace-advanced-bacnet-ports') === 'true');
+const advancedBacnetPorts = ref(false);
+try { advancedBacnetPorts.value = localStorage.getItem('ace-advanced-bacnet-ports') === 'true'; } catch { /* Settings still work in memory. */ }
 const SIGNUP_SEEN_KEY = 'ace-updates-signup-seen-v1';
 
 // Synchronize hash to activeTab
@@ -219,7 +225,9 @@ provide('logToConsole', logToConsole);
 provide('advancedBacnetPorts', advancedBacnetPorts);
 provide('openGlossary', openGlossary);
 
-watch(advancedBacnetPorts, value => localStorage.setItem('ace-advanced-bacnet-ports', String(value)));
+watch(advancedBacnetPorts, value => {
+  try { localStorage.setItem('ace-advanced-bacnet-ports', String(value)); } catch { /* Storage may be blocked. */ }
+});
 provide('clearConsole', clearConsole);
 </script>
 

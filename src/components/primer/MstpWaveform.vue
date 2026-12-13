@@ -28,9 +28,9 @@
         <text x="88" :y="diffY(tick * voltsPerDivision) + 4" text-anchor="end">{{ (tick * voltsPerDivision).toFixed(1) }} V</text>
       </g>
       <g :clip-path="`url(#${scopeId}-diff)`">
-        <rect x="100" :y="diffY(.2)" width="624" :height=".4 * scale" fill="#fbbf24" opacity=".18" />
-        <path :d="traces[2].idealPath" fill="none" stroke="#fbbf24" stroke-width="1.5" stroke-dasharray="6 5" opacity=".6" />
-        <path :d="traces[2].path" fill="none" stroke="#fbbf24" stroke-width="2.5" />
+        <rect x="100" :y="diffY(.2)" width="624" :height=".4 * scale" fill="var(--ace-warning-text)" opacity=".18" />
+        <path :d="traces[2].idealPath" fill="none" stroke="var(--ace-warning-text)" stroke-width="1.5" stroke-dasharray="6 5" opacity=".6" />
+        <path :d="traces[2].path" fill="none" stroke="var(--ace-warning-text)" stroke-width="2.5" />
       </g>
       <text x="100" y="480">Time → 12 bit times ({{ (12000000 / baudRate).toFixed(0) }} μs), slowed for viewing</text>
     </svg>
@@ -93,7 +93,7 @@ const traces = computed(() => {
   return [
     { label: 'A', color: 'var(--primary)', factor: .5 },
     { label: 'B', color: 'var(--secondary)', factor: -.5 },
-    { label: 'A − B', color: '#fbbf24', factor: 1 }
+    { label: 'A − B', color: 'var(--warning)', factor: 1 }
   ].map((trace, index) => {
     const y = (v: number) => index === 2 ? diffY(v) : pairY(props.commonMode + v * trace.factor);
     return { ...trace,
@@ -105,7 +105,7 @@ const traces = computed(() => {
 </script>
 
 <style scoped>
-.scope { background: rgba(0,0,0,.2); border-radius: var(--radius-md); padding: .8rem; }
+.scope { background: var(--app-inset-bg); border-radius: var(--radius-md); padding: .8rem; }
 header { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
 p, small { color: var(--text-secondary); font-size: .75rem; line-height: 1.5; }
 svg { width: 100%; color: var(--text-muted); }

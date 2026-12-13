@@ -320,35 +320,35 @@
               </tr>
             </thead>
             <tbody>
-              <tr style="border-bottom: 1px solid rgba(255,255,255,0.05);">
+              <tr style="border-bottom: 1px solid var(--ace-border);">
                 <td style="padding: 0.4rem;">IP Address</td>
                 <td style="color:var(--primary); font-family:var(--font-mono); padding: 0.4rem;">192.168.0.5</td>
                 <td style="color:var(--secondary); font-family:var(--font-mono); padding: 0.4rem;">192.168.1.6</td>
               </tr>
-              <tr style="border-bottom: 1px solid rgba(255,255,255,0.05);">
+              <tr style="border-bottom: 1px solid var(--ace-border);">
                 <td style="padding: 0.4rem;">Subnet Mask</td>
                 <td style="font-family:var(--font-mono); padding: 0.4rem;">255.255.254.0</td>
                 <td style="font-family:var(--font-mono); padding: 0.4rem;">255.255.255.0</td>
               </tr>
-              <tr style="border-bottom: 1px solid rgba(255,255,255,0.05);">
+              <tr style="border-bottom: 1px solid var(--ace-border);">
                 <td style="padding: 0.4rem;">Network Address</td>
                 <td style="font-family:var(--font-mono); padding: 0.4rem;">192.168.0.0</td>
                 <td style="font-family:var(--font-mono); padding: 0.4rem;">192.168.1.0</td>
               </tr>
-              <tr style="background: rgba(245, 158, 11, 0.08); font-weight: bold; border-bottom: 1px solid rgba(255,255,255,0.05);">
+              <tr style="background: rgba(245, 158, 11, 0.08); font-weight: bold; border-bottom: 1px solid var(--ace-border);">
                 <td style="padding: 0.4rem;">Broadcast IP</td>
-                <td style="color:#fde68a; font-family:var(--font-mono); padding: 0.4rem;">192.168.1.255</td>
-                <td style="color:#fde68a; font-family:var(--font-mono); padding: 0.4rem;">192.168.1.255</td>
+                <td style="color:var(--ace-warning-text); font-family:var(--font-mono); padding: 0.4rem;">192.168.1.255</td>
+                <td style="color:var(--ace-warning-text); font-family:var(--font-mono); padding: 0.4rem;">192.168.1.255</td>
               </tr>
-              <tr style="border-bottom: 1px solid rgba(255,255,255,0.05);">
+              <tr style="border-bottom: 1px solid var(--ace-border);">
                 <td style="padding: 0.4rem;">Sees other as local?</td>
-                <td style="color:#34d399; font-weight:600; padding: 0.4rem;">YES</td>
-                <td style="color:#f87171; font-weight:600; padding: 0.4rem;">NO</td>
+                <td style="color:var(--ace-success-text); font-weight:600; padding: 0.4rem;">YES</td>
+                <td style="color:var(--ace-danger-text); font-weight:600; padding: 0.4rem;">NO</td>
               </tr>
             </tbody>
           </table>
 
-          <div style="background: rgba(0,0,0,0.2); padding: 1rem; border-radius: var(--radius-md); font-size: 0.85rem; border: 1px solid var(--border-color); margin-top: 1rem;">
+          <div style="background: var(--app-inset-bg); padding: 1rem; border-radius: var(--radius-md); font-size: 0.85rem; border: 1px solid var(--border-color); margin-top: 1rem;">
             <span style="color: var(--warning); font-weight:600; display: block; margin-bottom: 0.25rem;">Resulting Symptoms:</span>
             <ul class="custom-list" style="margin-bottom: 0; font-size: 0.8rem; padding-left: 1rem;">
               <li>The illustrated Who-Is broadcast can reach both devices on the shared Layer 2 domain.</li>
@@ -368,7 +368,7 @@
           <div style="display: flex; gap: 1.5rem; align-items: center; flex-wrap: wrap;">
             <div class="form-group" style="margin: 0; flex: 1.5;">
               <label style="font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 0.25rem; display: block;">IP Address Reference</label>
-              <input type="text" v-model="splitIp" style="padding: 0.4rem; font-size: 0.85rem; background: rgba(0,0,0,0.3); border: 1px solid var(--border-color); color: #fff; border-radius: var(--radius-sm);">
+              <input type="text" v-model="splitIp" style="padding: 0.4rem; font-size: 0.85rem; background: var(--app-inset-bg); border: 1px solid var(--border-color); color: var(--ace-text); border-radius: var(--radius-sm);">
             </div>
             <div class="form-group" style="margin: 0; flex: 2; min-width: 250px;">
               <label style="font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 0.25rem; display: block;">CIDR Subnet Mask: /{{ splitCidr }}</label>
@@ -388,13 +388,13 @@
               </tr>
               <tr>
                 <td class="label">Broadcast IP</td>
-                <td class="value" style="color: #fff; font-weight: bold;">{{ splitBcast }}</td>
+                <td class="value" style="color: var(--ace-text); font-weight: bold;">{{ splitBcast }}</td>
               </tr>
             </tbody>
           </table>
 
           <!-- Render bits visual representation -->
-          <div style="display: flex; flex-wrap: wrap; gap: 0.25rem; background: rgba(0,0,0,0.3); padding: 1rem; border-radius: var(--radius-sm); border: 1px solid var(--border-color); align-items: center; justify-content: center; min-height: 50px;">
+          <div style="display: flex; flex-wrap: wrap; gap: 0.25rem; background: var(--app-inset-bg); padding: 1rem; border-radius: var(--radius-sm); border: 1px solid var(--border-color); align-items: center; justify-content: center; min-height: 50px;">
             <template v-for="(b, idx) in bitList" :key="idx">
               <!-- Separator -->
               <div v-if="b.isSeparator" style="display: flex; align-items: center; justify-content: center; width: 10px; color: var(--text-muted); font-weight: bold; font-size: 1.2rem;">.</div>
@@ -457,36 +457,36 @@
           <h4 class="primer-subheading" style="font-size: 0.95rem; margin-bottom: 0.5rem; text-align: center;">Interactive BBMD Broadcast Simulator</h4>
           <p style="font-size: 0.85rem; margin-bottom: 0.75rem; color: var(--text-secondary); text-align: center;">Compare local broadcast behavior with and without Annex J BBMD distribution between the IP subnets.</p>
 
-          <div style="background: rgba(0, 0, 0, 0.25); border: 1px solid var(--border-color); border-radius: var(--radius-md); overflow: hidden; width: 100%;">
+          <div style="background: var(--app-inset-bg); border: 1px solid var(--border-color); border-radius: var(--radius-md); overflow: hidden; width: 100%;">
             <svg ref="bbmdSvgRef" id="bbmd-svg" class="diagram-canvas" viewBox="0 0 700 280" width="100%">
               <!-- Subnet 1 Box -->
               <rect x="15" y="30" width="240" height="230" rx="10" fill="rgba(var(--primary-rgb), 0.02)" stroke="rgba(var(--primary-rgb), 0.15)" stroke-width="2" stroke-dasharray="4 4"></rect>
-              <text x="135" y="52" font-family="Inter" font-size="12" font-weight="600" fill="var(--primary)" text-anchor="middle">Subnet 1 (192.168.1.0/24)</text>
+              <text x="135" y="52" font-family="var(--font-sans)" font-size="12" font-weight="600" fill="var(--primary)" text-anchor="middle">Subnet 1 (192.168.1.0/24)</text>
 
               <!-- Subnet 2 Box -->
               <rect x="445" y="30" width="240" height="230" rx="10" fill="rgba(var(--secondary-rgb), 0.02)" stroke="rgba(var(--secondary-rgb), 0.15)" stroke-width="2" stroke-dasharray="4 4"></rect>
-              <text x="565" y="52" font-family="Inter" font-size="12" font-weight="600" fill="var(--secondary)" text-anchor="middle">Subnet 2 (192.168.2.0/24)</text>
+              <text x="565" y="52" font-family="var(--font-sans)" font-size="12" font-weight="600" fill="var(--secondary)" text-anchor="middle">Subnet 2 (192.168.2.0/24)</text>
 
               <!-- Router in center -->
               <AceSvgNetworkNode :x="350" :y="140" label="Router" :stroke="routerStroke" />
 
               <!-- Network Switch 1 -->
               <g class="node-group" id="node-sw1">
-                <rect x="175" y="120" width="60" height="36" rx="6" fill="#1e293b" stroke="#475569" stroke-width="2"></rect>
+                <rect x="175" y="120" width="60" height="36" rx="6" fill="var(--app-node-bg)" stroke="#475569" stroke-width="2"></rect>
                 <use href="#ace-sim-network" class="sim-node-icon" x="195" y="123" width="20" height="20" />
                 <text x="205" y="152" class="sim-node-caption">Switch 1</text>
               </g>
 
               <!-- Network Switch 2 -->
               <g class="node-group" id="node-sw2">
-                <rect x="465" y="120" width="60" height="36" rx="6" fill="#1e293b" stroke="#475569" stroke-width="2"></rect>
+                <rect x="465" y="120" width="60" height="36" rx="6" fill="var(--app-node-bg)" stroke="#475569" stroke-width="2"></rect>
                 <use href="#ace-sim-network" class="sim-node-icon secondary" x="485" y="123" width="20" height="20" />
                 <text x="495" y="152" class="sim-node-caption">Switch 2</text>
               </g>
 
               <!-- Connections -->
-              <line x1="235" y1="138" x2="322" y2="138" class="wire-path" stroke="rgba(255,255,255,0.1)" stroke-width="2"></line>
-              <line x1="378" y1="138" x2="465" y2="138" class="wire-path" stroke="rgba(255,255,255,0.1)" stroke-width="2"></line>
+              <line x1="235" y1="138" x2="322" y2="138" class="wire-path" stroke="var(--ace-border)" stroke-width="2"></line>
+              <line x1="378" y1="138" x2="465" y2="138" class="wire-path" stroke="var(--ace-border)" stroke-width="2"></line>
 
               <!-- Subnet 1 Devices -->
               <g class="node-group" id="node-bbmd-devA">
@@ -495,7 +495,7 @@
                 <text x="96" y="90" class="node-label" font-size="11">Device A</text>
                 <text x="96" y="104" class="node-ip">192.168.1.100</text>
               </g>
-              <line x1="140" y1="93" x2="175" y2="130" class="wire-path" stroke="rgba(255,255,255,0.1)" stroke-width="2"></line>
+              <line x1="140" y1="93" x2="175" y2="130" class="wire-path" stroke="var(--ace-border)" stroke-width="2"></line>
 
               <!-- BBMD 1 -->
               <g class="node-group" id="node-bbmd-1">
@@ -504,7 +504,7 @@
                 <text x="96" y="180" class="node-label" fill="var(--primary)" font-size="11">BBMD 1</text>
                 <text x="96" y="194" class="node-ip">192.168.1.10</text>
               </g>
-              <line x1="140" y1="183" x2="175" y2="146" class="wire-path" stroke="rgba(255,255,255,0.1)" stroke-width="2"></line>
+              <line x1="140" y1="183" x2="175" y2="146" class="wire-path" stroke="var(--ace-border)" stroke-width="2"></line>
 
               <!-- Subnet 2 Devices -->
               <g class="node-group" id="node-bbmd-devB">
@@ -513,7 +513,7 @@
                 <text x="621" y="90" class="node-label" font-size="11">Device B</text>
                 <text x="621" y="104" class="node-ip">192.168.2.100</text>
               </g>
-              <line x1="560" y1="93" x2="525" y2="130" class="wire-path" stroke="rgba(255,255,255,0.1)" stroke-width="2"></line>
+              <line x1="560" y1="93" x2="525" y2="130" class="wire-path" stroke="var(--ace-border)" stroke-width="2"></line>
 
               <!-- BBMD 2 -->
               <g class="node-group" id="node-bbmd-2">
@@ -522,7 +522,7 @@
                 <text x="621" y="180" class="node-label" fill="var(--secondary)" font-size="11">BBMD 2</text>
                 <text x="621" y="194" class="node-ip">192.168.2.10</text>
               </g>
-              <line x1="560" y1="183" x2="525" y2="146" class="wire-path" stroke="rgba(255,255,255,0.1)" stroke-width="2"></line>
+              <line x1="560" y1="183" x2="525" y2="146" class="wire-path" stroke="var(--ace-border)" stroke-width="2"></line>
             </svg>
           </div>
 
@@ -537,17 +537,17 @@
           <h4 class="primer-subheading" style="font-size: 0.95rem; margin-bottom: 0.5rem; text-align: center;">Discovery Succeeds, Unicast Fails</h4>
           <p style="font-size: 0.85rem; margin-bottom: 0.75rem; color: var(--text-secondary); text-align: center; max-width: 760px;">A BBMD can make a remote I-Am visible even when the originating workstation has no routed path to the device address. The device appears in discovery, but ReadProperty and other directed services still use ordinary IP unicast.</p>
 
-          <div style="background: rgba(0, 0, 0, 0.25); border: 1px solid var(--border-color); border-radius: var(--radius-md); overflow: hidden; width: 100%;">
+          <div style="background: var(--app-inset-bg); border: 1px solid var(--border-color); border-radius: var(--radius-md); overflow: hidden; width: 100%;">
             <svg ref="unroutableSvgRef" class="diagram-canvas" viewBox="0 0 760 280" width="100%">
               <rect x="15" y="25" width="260" height="230" rx="10" fill="rgba(var(--primary-rgb), 0.02)" stroke="rgba(var(--primary-rgb), 0.2)" stroke-width="2" stroke-dasharray="4 4"></rect>
-              <text x="145" y="47" font-family="Inter" font-size="12" font-weight="600" fill="var(--primary)" text-anchor="middle">BMS LAN · 10.10.10.0/24</text>
+              <text x="145" y="47" font-family="var(--font-sans)" font-size="12" font-weight="600" fill="var(--primary)" text-anchor="middle">BMS LAN · 10.10.10.0/24</text>
               <rect x="485" y="25" width="260" height="230" rx="10" fill="rgba(var(--secondary-rgb), 0.02)" stroke="rgba(var(--secondary-rgb), 0.2)" stroke-width="2" stroke-dasharray="4 4"></rect>
-              <text x="615" y="47" font-family="Inter" font-size="12" font-weight="600" fill="var(--secondary)" text-anchor="middle">OT LAN · 172.20.40.0/24</text>
+              <text x="615" y="47" font-family="var(--font-sans)" font-size="12" font-weight="600" fill="var(--secondary)" text-anchor="middle">OT LAN · 172.20.40.0/24</text>
 
-              <line x1="185" y1="93" x2="352" y2="136" class="wire-path" stroke="rgba(255,255,255,0.12)" stroke-width="2"></line>
-              <line x1="185" y1="203" x2="352" y2="144" class="wire-path" stroke="rgba(255,255,255,0.12)" stroke-width="2"></line>
-              <line x1="408" y1="136" x2="575" y2="93" class="wire-path" stroke="rgba(255,255,255,0.12)" stroke-width="2"></line>
-              <line x1="408" y1="144" x2="575" y2="203" class="wire-path" stroke="rgba(255,255,255,0.12)" stroke-width="2"></line>
+              <line x1="185" y1="93" x2="352" y2="136" class="wire-path" stroke="var(--ace-border)" stroke-width="2"></line>
+              <line x1="185" y1="203" x2="352" y2="144" class="wire-path" stroke="var(--ace-border)" stroke-width="2"></line>
+              <line x1="408" y1="136" x2="575" y2="93" class="wire-path" stroke="var(--ace-border)" stroke-width="2"></line>
+              <line x1="408" y1="144" x2="575" y2="203" class="wire-path" stroke="var(--ace-border)" stroke-width="2"></line>
 
               <g class="node-group">
                 <rect x="40" y="70" width="145" height="46" rx="7" fill="#151c2e" stroke="var(--primary)" stroke-width="1.5"></rect>
@@ -619,23 +619,23 @@
           <p><strong>“Split horizon”</strong> is used here as a design label for deliberately selective or asymmetric BDTs; it is not a named Annex J topology. Such a design can reduce broadcast distribution, but it must be tested for missing discovery paths, duplicate forwarding, and unintended one-way behavior.</p>
 
           <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.75rem; margin-top: 1rem; margin-bottom: 1rem;">
-            <div style="background: rgba(0,0,0,0.2); padding: 0.6rem; border-radius: var(--radius-sm); border-left: 3px solid var(--primary);">
-              <strong style="font-size: 0.8rem; color: #fff; display: block; margin-bottom: 0.25rem;">BMS BBMD A BDT</strong>
-              <ul style="margin: 0; padding-left: 1rem; font-size: 0.72rem; color: #fff;">
+            <div style="background: var(--app-inset-bg); padding: 0.6rem; border-radius: var(--radius-sm); border-left: 3px solid var(--primary);">
+              <strong style="font-size: 0.8rem; color: var(--ace-text); display: block; margin-bottom: 0.25rem;">BMS BBMD A BDT</strong>
+              <ul style="margin: 0; padding-left: 1rem; font-size: 0.72rem; color: var(--ace-text);">
                 <li>Tenant 1 B</li>
                 <li>Tenant 2 C</li>
               </ul>
             </div>
-            <div style="background: rgba(0,0,0,0.2); padding: 0.6rem; border-radius: var(--radius-sm); border-left: 3px solid var(--secondary);">
-              <strong style="font-size: 0.8rem; color: #fff; display: block; margin-bottom: 0.25rem;">Tenant 1 BBMD B BDT</strong>
-              <ul style="margin: 0; padding-left: 1rem; font-size: 0.72rem; color: #fff;">
+            <div style="background: var(--app-inset-bg); padding: 0.6rem; border-radius: var(--radius-sm); border-left: 3px solid var(--secondary);">
+              <strong style="font-size: 0.8rem; color: var(--ace-text); display: block; margin-bottom: 0.25rem;">Tenant 1 BBMD B BDT</strong>
+              <ul style="margin: 0; padding-left: 1rem; font-size: 0.72rem; color: var(--ace-text);">
                 <li>BMS A</li>
                 <li style="color: var(--text-muted); text-decoration: line-through;">Tenant 2 C (Isolated)</li>
               </ul>
             </div>
-            <div style="background: rgba(0,0,0,0.2); padding: 0.6rem; border-radius: var(--radius-sm); border-left: 3px solid var(--secondary);">
-              <strong style="font-size: 0.8rem; color: #fff; display: block; margin-bottom: 0.25rem;">Tenant 2 BBMD C BDT</strong>
-              <ul style="margin: 0; padding-left: 1rem; font-size: 0.72rem; color: #fff;">
+            <div style="background: var(--app-inset-bg); padding: 0.6rem; border-radius: var(--radius-sm); border-left: 3px solid var(--secondary);">
+              <strong style="font-size: 0.8rem; color: var(--ace-text); display: block; margin-bottom: 0.25rem;">Tenant 2 BBMD C BDT</strong>
+              <ul style="margin: 0; padding-left: 1rem; font-size: 0.72rem; color: var(--ace-text);">
                 <li>BMS A</li>
                 <li style="color: var(--text-muted); text-decoration: line-through;">Tenant 1 B (Isolated)</li>
               </ul>
@@ -658,7 +658,7 @@
             <AppButton :variant="splitHorizonMode === 'split' ? 'primary' : 'default'" @click="setShMode('split')" style="padding: 0.35rem 0.75rem; font-size: 0.78rem; min-width: auto; height: auto;">Split Horizon BDTs</AppButton>
           </div>
 
-          <div style="background: rgba(0, 0, 0, 0.25); border: 1px solid var(--border-color); border-radius: var(--radius-md); overflow: hidden; width: 100%;">
+          <div style="background: var(--app-inset-bg); border: 1px solid var(--border-color); border-radius: var(--radius-md); overflow: hidden; width: 100%;">
             <svg ref="shSvgRef" id="split-horizon-svg" class="diagram-canvas" viewBox="0 0 700 240" width="100%">
               <!-- BMS to Tenant 1 -->
               <line x1="350" y1="50" x2="180" y2="170" stroke="var(--primary)" stroke-width="2" style="transition: stroke 0.3s;"></line>
@@ -669,7 +669,7 @@
 
               <!-- Node BMS Subnet (A) -->
               <g class="node-group" transform="translate(350, 50)">
-                <circle r="28" fill="#1e293b" stroke="#cbd5e1" stroke-width="2.5"></circle>
+                <circle r="28" fill="var(--app-node-bg)" stroke="#cbd5e1" stroke-width="2.5"></circle>
                 <use href="#ace-sim-bbmd" class="sim-node-icon secondary" x="-13" y="-13" width="26" height="26" />
                 <text y="45" class="split-node-name">BMS BBMD A</text>
                 <text y="59" class="split-node-address">192.168.1.10</text>
@@ -677,7 +677,7 @@
 
               <!-- Node Tenant 1 Subnet (B) -->
               <g class="node-group" transform="translate(180, 170)">
-                <circle r="28" fill="#1e293b" stroke="var(--primary)" stroke-width="2.5"></circle>
+                <circle r="28" fill="var(--app-node-bg)" stroke="var(--primary)" stroke-width="2.5"></circle>
                 <use href="#ace-sim-bbmd" class="sim-node-icon" x="-13" y="-13" width="26" height="26" />
                 <text y="45" class="split-node-name">Tenant 1 BBMD B</text>
                 <text y="59" class="split-node-address">192.168.2.10</text>
@@ -685,7 +685,7 @@
 
               <!-- Node Tenant 2 Subnet (C) -->
               <g class="node-group" transform="translate(520, 170)">
-                <circle r="28" fill="#1e293b" stroke="var(--secondary)" stroke-width="2.5"></circle>
+                <circle r="28" fill="var(--app-node-bg)" stroke="var(--secondary)" stroke-width="2.5"></circle>
                 <use href="#ace-sim-bbmd" class="sim-node-icon secondary" x="-13" y="-13" width="26" height="26" />
                 <text y="45" class="split-node-name">Tenant 2 BBMD C</text>
                 <text y="59" class="split-node-address">192.168.3.10</text>
@@ -693,8 +693,8 @@
 
               <!-- Link Label -->
               <g transform="translate(350, 170)">
-                <rect x="-65" y="-9" width="130" height="18" rx="4" fill="#0f172a" stroke="rgba(255,255,255,0.08)"></rect>
-                <text :fill="splitHorizonMode === 'symmetric' ? 'var(--primary)' : 'var(--text-muted)'" font-family="Inter" font-size="8" font-weight="bold" text-anchor="middle" y="3">
+                <rect x="-65" y="-9" width="130" height="18" rx="4" fill="var(--app-node-bg)" stroke="rgba(255,255,255,0.08)"></rect>
+                <text :fill="splitHorizonMode === 'symmetric' ? 'var(--primary)' : 'var(--text-muted)'" font-family="var(--font-sans)" font-size="8" font-weight="bold" text-anchor="middle" y="3">
                   {{ splitHorizonMode === 'symmetric' ? 'B-C Routing Active' : 'B-C Isolated (Split)' }}
                 </text>
               </g>
@@ -735,7 +735,7 @@
         <div class="primer-card">
           <h4 class="primer-subheading">VLAN Isolation Rules</h4>
           <p>IEEE 802.1Q VLANs create separate Layer 2 broadcast domains. Endpoints in the same VLAN can communicate at Layer 2 when switch policy permits it. Communication between VLANs requires a Layer 3 function, but filtering occurs only when ACL or firewall policy is actually configured.</p>
-          <div style="background: rgba(255,255,255,0.02); border-left: 3px solid var(--secondary); padding: 0.85rem; border-radius: var(--radius-sm); margin-top: 1rem; font-size: 0.85rem; color: var(--text-secondary); line-height: 1.55;">
+          <div style="background: var(--ace-surface-hover); border-left: 3px solid var(--secondary); padding: 0.85rem; border-radius: var(--radius-sm); margin-top: 1rem; font-size: 0.85rem; color: var(--text-secondary); line-height: 1.55;">
             <strong>VLAN Access vs. Trunk Ports:</strong>
             <ul style="margin: 0.35rem 0 0 1.25rem; padding: 0;">
               <li><strong>Access Ports:</strong> Typically carry untagged endpoint traffic assigned by the switch to one VLAN. Controllers and BMS servers ordinarily do not see the 802.1Q tag.</li>
@@ -769,29 +769,29 @@
             <div class="failure-causes"><strong>Why cross-VLAN unicast can fail</strong><ul><li>The endpoint has a missing or incorrect default gateway.</li><li>The router interface or switched virtual interface is down.</li><li>No return route exists.</li><li>An ACL or firewall blocks ICMP or the BACnet UDP port.</li><li>An access/trunk port has the wrong VLAN, native VLAN, or allowed-VLAN configuration.</li></ul></div>
           </div>
 
-          <div style="background: rgba(0, 0, 0, 0.25); border: 1px solid var(--border-color); border-radius: var(--radius-md); overflow: hidden; width: 100%;">
+          <div style="background: var(--app-inset-bg); border: 1px solid var(--border-color); border-radius: var(--radius-md); overflow: hidden; width: 100%;">
             <svg ref="vlanSvgRef" id="vlan-svg" class="diagram-canvas" viewBox="0 0 700 320" width="100%">
               <!-- Legend in top-left -->
               <g transform="translate(15, 15)">
-                <rect x="0" y="0" width="160" height="52" rx="4" fill="#0f172a" stroke="rgba(255,255,255,0.08)" stroke-width="1"></rect>
+                <rect x="0" y="0" width="160" height="52" rx="4" fill="var(--app-node-bg)" stroke="rgba(255,255,255,0.08)" stroke-width="1"></rect>
 
                 <!-- VLAN 10 Legend -->
                 <circle cx="15" cy="15" r="5" fill="#f97316" stroke="#ffedd5" stroke-width="1.5"></circle>
-                <text x="26" y="18" font-family="Inter" font-size="9" fill="#fff" font-weight="600">VLAN 10 (Red Subnet)</text>
+                <text x="26" y="18" font-family="var(--font-sans)" font-size="9" fill="var(--ace-text)" font-weight="600">VLAN 10 (Red Subnet)</text>
 
                 <!-- VLAN 20 Legend -->
                 <circle cx="15" cy="35" r="5" fill="#3b82f6" stroke="#dbeafe" stroke-width="1.5"></circle>
-                <text x="26" y="38" font-family="Inter" font-size="9" fill="#fff" font-weight="600">VLAN 20 (Blue Subnet)</text>
+                <text x="26" y="38" font-family="var(--font-sans)" font-size="9" fill="var(--ace-text)" font-weight="600">VLAN 20 (Blue Subnet)</text>
               </g>
 
               <!-- Connection Links -->
               <!-- Trunk link between Switches -->
-              <line x1="285" y1="180" x2="415" y2="180" stroke="#94a3b8" stroke-width="3" style="transition: stroke 0.3s;"></line>
-              <text x="350" y="172" font-family="Inter" font-size="8.5" fill="var(--text-secondary)" text-anchor="middle" font-weight="bold">TRUNK LINK (VLAN 10, 20)</text>
+              <line x1="285" y1="180" x2="415" y2="180" stroke="var(--ace-border-strong)" stroke-width="3" style="transition: stroke 0.3s;"></line>
+              <text x="350" y="172" font-family="var(--font-sans)" font-size="8.5" fill="var(--text-secondary)" text-anchor="middle" font-weight="bold">TRUNK LINK (VLAN 10, 20)</text>
 
               <!-- Switch 1 to Router Link -->
               <line x1="240" y1="180" x2="350" y2="60" :stroke="routerEnabled ? 'var(--primary)' : 'rgba(255,255,255,0.1)'" :stroke-dasharray="routerEnabled ? '0' : '4 4'" stroke-width="2.5" style="transition: all 0.3s;"></line>
-              <text x="295" y="110" font-family="Inter" font-size="8.5" :fill="routerEnabled ? 'var(--primary)' : 'var(--text-muted)'" text-anchor="middle" font-weight="bold" transform="rotate(-47.5, 295, 110)">
+              <text x="295" y="110" font-family="var(--font-sans)" font-size="8.5" :fill="routerEnabled ? 'var(--primary)' : 'var(--text-muted)'" text-anchor="middle" font-weight="bold" transform="rotate(-47.5, 295, 110)">
                 Trunk link
               </text>
 
@@ -807,29 +807,29 @@
 
               <!-- Router Node -->
               <g class="node-group" transform="translate(350, 60)">
-                <circle r="26" fill="#1e293b" :stroke="routerEnabled ? 'var(--primary)' : 'rgba(255,255,255,0.15)'" stroke-width="2.5" style="transition: all 0.3s;"></circle>
+                <circle r="26" fill="var(--app-node-bg)" :stroke="routerEnabled ? 'var(--primary)' : 'rgba(255,255,255,0.15)'" stroke-width="2.5" style="transition: all 0.3s;"></circle>
                 <use href="#ace-sim-router" :class="['sim-node-icon', { secondary: !routerEnabled }]" x="-13" y="-13" width="26" height="26" />
 
-                <text y="-32" font-family="Inter" font-size="10.5" fill="#fff" font-weight="bold" text-anchor="middle">IP Router</text>
-                <text y="-44" font-family="Inter" font-size="8" fill="var(--text-muted)" text-anchor="middle">
+                <text y="-32" font-family="var(--font-sans)" font-size="10.5" fill="var(--ace-text)" font-weight="bold" text-anchor="middle">IP Router</text>
+                <text y="-44" font-family="var(--font-sans)" font-size="8" fill="var(--text-muted)" text-anchor="middle">
                   {{ routerEnabled ? 'Active (Routing Enabled)' : 'Offline' }}
                 </text>
 
                 <!-- Gateways -->
-                <text x="-32" y="5" font-family="Inter" font-size="8" :fill="routerEnabled ? '#f97316' : 'var(--text-muted)'" text-anchor="end" font-weight="bold">GW .10.1</text>
-                <text x="32" y="5" font-family="Inter" font-size="8" :fill="routerEnabled ? '#3b82f6' : 'var(--text-muted)'" text-anchor="start" font-weight="bold">GW .20.1</text>
+                <text x="-32" y="5" font-family="var(--font-sans)" font-size="8" :fill="routerEnabled ? '#f97316' : 'var(--text-muted)'" text-anchor="end" font-weight="bold">GW .10.1</text>
+                <text x="32" y="5" font-family="var(--font-sans)" font-size="8" :fill="routerEnabled ? '#3b82f6' : 'var(--text-muted)'" text-anchor="start" font-weight="bold">GW .20.1</text>
               </g>
 
               <!-- Switch 1 Node -->
               <g class="node-group" transform="translate(240, 180)">
-                <rect x="-45" y="-25" width="90" height="50" rx="6" fill="#1e293b" stroke="#94a3b8" stroke-width="2"></rect>
+                <rect x="-45" y="-25" width="90" height="50" rx="6" fill="var(--app-node-bg)" stroke="#94a3b8" stroke-width="2"></rect>
                 <use href="#ace-sim-network" class="sim-node-icon" x="-11" y="-19" width="22" height="22" />
                 <text y="17" class="sim-node-caption">Switch 1 · Core</text>
               </g>
 
               <!-- Switch 2 Node -->
               <g class="node-group" transform="translate(460, 180)">
-                <rect x="-45" y="-25" width="90" height="50" rx="6" fill="#1e293b" stroke="#94a3b8" stroke-width="2"></rect>
+                <rect x="-45" y="-25" width="90" height="50" rx="6" fill="var(--app-node-bg)" stroke="#94a3b8" stroke-width="2"></rect>
                 <use href="#ace-sim-network" class="sim-node-icon secondary" x="-11" y="-19" width="22" height="22" />
                 <text y="17" class="sim-node-caption">Switch 2 · Core</text>
               </g>
@@ -837,53 +837,53 @@
               <!-- Device Nodes (Left) -->
               <!-- Device A -->
               <g class="node-group" transform="translate(90, 110)">
-                <circle r="18" fill="#1e293b" stroke="#f97316" stroke-width="2"></circle>
+                <circle r="18" fill="var(--app-node-bg)" stroke="#f97316" stroke-width="2"></circle>
                 <use href="#ace-sim-device" class="sim-node-icon" x="-10" y="-10" width="20" height="20" />
-                <text x="-24" y="-2" font-family="Inter" font-size="8.5" fill="#fff" text-anchor="end">Dev A</text>
-                <text x="-24" y="8" font-family="Inter" font-size="7.5" fill="var(--text-muted)" text-anchor="end">192.168.10.11</text>
-                <text y="26" font-family="Inter" font-size="7.5" fill="#f97316" text-anchor="middle" font-weight="bold">Access V10</text>
+                <text x="-24" y="-2" font-family="var(--font-sans)" font-size="8.5" fill="var(--ace-text)" text-anchor="end">Dev A</text>
+                <text x="-24" y="8" font-family="var(--font-sans)" font-size="7.5" fill="var(--text-muted)" text-anchor="end">192.168.10.11</text>
+                <text y="26" font-family="var(--font-sans)" font-size="7.5" fill="#f97316" text-anchor="middle" font-weight="bold">Access V10</text>
               </g>
               <!-- Device B -->
               <g class="node-group" transform="translate(90, 180)">
-                <circle r="18" fill="#1e293b" stroke="#3b82f6" stroke-width="2"></circle>
+                <circle r="18" fill="var(--app-node-bg)" stroke="#3b82f6" stroke-width="2"></circle>
                 <use href="#ace-sim-device" class="sim-node-icon secondary" x="-10" y="-10" width="20" height="20" />
-                <text x="-24" y="-2" font-family="Inter" font-size="8.5" fill="#fff" text-anchor="end">Dev B</text>
-                <text x="-24" y="8" font-family="Inter" font-size="7.5" fill="var(--text-muted)" text-anchor="end">192.168.20.12</text>
-                <text y="26" font-family="Inter" font-size="7.5" fill="#3b82f6" text-anchor="middle" font-weight="bold">Access V20</text>
+                <text x="-24" y="-2" font-family="var(--font-sans)" font-size="8.5" fill="var(--ace-text)" text-anchor="end">Dev B</text>
+                <text x="-24" y="8" font-family="var(--font-sans)" font-size="7.5" fill="var(--text-muted)" text-anchor="end">192.168.20.12</text>
+                <text y="26" font-family="var(--font-sans)" font-size="7.5" fill="#3b82f6" text-anchor="middle" font-weight="bold">Access V20</text>
               </g>
               <!-- Device C -->
               <g class="node-group" transform="translate(90, 250)">
-                <circle r="18" fill="#1e293b" stroke="#f97316" stroke-width="2"></circle>
+                <circle r="18" fill="var(--app-node-bg)" stroke="#f97316" stroke-width="2"></circle>
                 <use href="#ace-sim-device" class="sim-node-icon" x="-10" y="-10" width="20" height="20" />
-                <text x="-24" y="-2" font-family="Inter" font-size="8.5" fill="#fff" text-anchor="end">Dev C</text>
-                <text x="-24" y="8" font-family="Inter" font-size="7.5" fill="var(--text-muted)" text-anchor="end">192.168.10.13</text>
-                <text y="26" font-family="Inter" font-size="7.5" fill="#f97316" text-anchor="middle" font-weight="bold">Access V10</text>
+                <text x="-24" y="-2" font-family="var(--font-sans)" font-size="8.5" fill="var(--ace-text)" text-anchor="end">Dev C</text>
+                <text x="-24" y="8" font-family="var(--font-sans)" font-size="7.5" fill="var(--text-muted)" text-anchor="end">192.168.10.13</text>
+                <text y="26" font-family="var(--font-sans)" font-size="7.5" fill="#f97316" text-anchor="middle" font-weight="bold">Access V10</text>
               </g>
 
               <!-- Device Nodes (Right) -->
               <!-- Device D -->
               <g class="node-group" transform="translate(610, 110)">
-                <circle r="18" fill="#1e293b" stroke="#3b82f6" stroke-width="2"></circle>
+                <circle r="18" fill="var(--app-node-bg)" stroke="#3b82f6" stroke-width="2"></circle>
                 <use href="#ace-sim-device" class="sim-node-icon secondary" x="-10" y="-10" width="20" height="20" />
-                <text x="24" y="-2" font-family="Inter" font-size="8.5" fill="#fff" text-anchor="start">Dev D</text>
-                <text x="24" y="8" font-family="Inter" font-size="7.5" fill="var(--text-muted)" text-anchor="start">192.168.20.14</text>
-                <text y="26" font-family="Inter" font-size="7.5" fill="#3b82f6" text-anchor="middle" font-weight="bold">Access V20</text>
+                <text x="24" y="-2" font-family="var(--font-sans)" font-size="8.5" fill="var(--ace-text)" text-anchor="start">Dev D</text>
+                <text x="24" y="8" font-family="var(--font-sans)" font-size="7.5" fill="var(--text-muted)" text-anchor="start">192.168.20.14</text>
+                <text y="26" font-family="var(--font-sans)" font-size="7.5" fill="#3b82f6" text-anchor="middle" font-weight="bold">Access V20</text>
               </g>
               <!-- Device E -->
               <g class="node-group" transform="translate(610, 180)">
-                <circle r="18" fill="#1e293b" stroke="#f97316" stroke-width="2"></circle>
+                <circle r="18" fill="var(--app-node-bg)" stroke="#f97316" stroke-width="2"></circle>
                 <use href="#ace-sim-device" class="sim-node-icon" x="-10" y="-10" width="20" height="20" />
-                <text x="24" y="-2" font-family="Inter" font-size="8.5" fill="#fff" text-anchor="start">Dev E</text>
-                <text x="24" y="8" font-family="Inter" font-size="7.5" fill="var(--text-muted)" text-anchor="start">192.168.10.15</text>
-                <text y="26" font-family="Inter" font-size="7.5" fill="#f97316" text-anchor="middle" font-weight="bold">Access V10</text>
+                <text x="24" y="-2" font-family="var(--font-sans)" font-size="8.5" fill="var(--ace-text)" text-anchor="start">Dev E</text>
+                <text x="24" y="8" font-family="var(--font-sans)" font-size="7.5" fill="var(--text-muted)" text-anchor="start">192.168.10.15</text>
+                <text y="26" font-family="var(--font-sans)" font-size="7.5" fill="#f97316" text-anchor="middle" font-weight="bold">Access V10</text>
               </g>
               <!-- Device F -->
               <g class="node-group" transform="translate(610, 250)">
-                <circle r="18" fill="#1e293b" stroke="#3b82f6" stroke-width="2"></circle>
+                <circle r="18" fill="var(--app-node-bg)" stroke="#3b82f6" stroke-width="2"></circle>
                 <use href="#ace-sim-device" class="sim-node-icon secondary" x="-10" y="-10" width="20" height="20" />
-                <text x="24" y="-2" font-family="Inter" font-size="8.5" fill="#fff" text-anchor="start">Dev F</text>
-                <text x="24" y="8" font-family="Inter" font-size="7.5" fill="var(--text-muted)" text-anchor="start">192.168.20.16</text>
-                <text y="26" font-family="Inter" font-size="7.5" fill="#3b82f6" text-anchor="middle" font-weight="bold">Access V20</text>
+                <text x="24" y="-2" font-family="var(--font-sans)" font-size="8.5" fill="var(--ace-text)" text-anchor="start">Dev F</text>
+                <text x="24" y="8" font-family="var(--font-sans)" font-size="7.5" fill="var(--text-muted)" text-anchor="start">192.168.20.16</text>
+                <text y="26" font-family="var(--font-sans)" font-size="7.5" fill="#3b82f6" text-anchor="middle" font-weight="bold">Access V20</text>
               </g>
             </svg>
           </div>
@@ -1232,17 +1232,17 @@ const animateVlanSegment = (
       packet.setAttribute('fill', '#3b82f6');
       packet.setAttribute('stroke', '#dbeafe');
     } else {
-      packet.setAttribute('fill', '#cbd5e1');
+      packet.setAttribute('fill', 'var(--ace-text-muted)');
       packet.setAttribute('stroke', '#ffffff');
     }
     packet.setAttribute('stroke-width', '1.5');
     packet.style.opacity = '1';
 
     const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-    label.setAttribute('font-family', 'Inter, sans-serif');
+    label.setAttribute('font-family', 'var(--font-sans)');
     label.setAttribute('font-weight', '600');
     label.setAttribute('font-size', '8px');
-    label.setAttribute('fill', '#ffffff');
+    label.setAttribute('fill', 'var(--ace-text)');
     label.setAttribute('text-anchor', 'middle');
     label.setAttribute('x', String(start.x));
     label.setAttribute('y', String(start.y - 12));
@@ -1264,7 +1264,7 @@ const animateVlanSegment = (
       tagText.setAttribute('font-family', 'var(--font-mono)');
       tagText.setAttribute('font-size', '6.5px');
       tagText.setAttribute('font-weight', 'bold');
-      tagText.setAttribute('fill', '#ffffff');
+      tagText.setAttribute('fill', vlanTag === 10 ? 'var(--ace-on-primary)' : 'var(--ace-brand-white)');
       tagText.setAttribute('text-anchor', 'middle');
       tagText.textContent = `VLAN:${vlanTag}`;
     }

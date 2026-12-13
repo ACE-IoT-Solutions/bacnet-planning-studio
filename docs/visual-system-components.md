@@ -1,7 +1,46 @@
-# Visual-system component snapshots
+# Visual-system integration and audit
 
-This application keeps local components so standalone builds do not require a sibling repository checkout.
+This application keeps local snapshots so standalone builds and GitHub Pages do not require a sibling checkout or a private package registry.
 
-`src/components/AceNumberInput.vue` is an unchanged snapshot of `ace-visual-system/src/components/AceNumberInput.vue` from revision `964877c7861acfa96ce2308f9367868dce2f92f5`. Update it from the canonical source when adopting visual-system fixes; keep app-specific behavior outside that file.
+## Current baseline
 
-`PrimerNumberField.vue` adds the primer's associated field label, accessible step-button names, existing token aliases, and required-number behavior. Empty edits remain editable while focused; the simulator keeps its last valid number and restores it when leaving an empty field. The electrical and timing labs use integer steps for counts, 0.05 V steps for source levels, 10 m steps for cable length, and 0.5 ms steps for token-use delay.
+Reviewed `../ace-visual-system` at revision `1cdd96290e212e526cefd8d351160569f826c9aa` on 2026-12-13. Changes since the previous numeric-input baseline include optional light mode, semantic control/status/foreground tokens, theme-aware icon handling that preserves identity colors, and outlined logo wordmarks.
+
+- `src/styles/ace-tokens.css` snapshots the canonical `:root`, dark, and light token blocks from `src/styles/system.css`. Keep these values aligned with the source; product extensions belong in `src/styles/app-theme.css`.
+- `src/components/AceNumberInput.vue` is a byte-identical snapshot of the canonical component at the reviewed revision. This refresh adopts `--ace-control-bg`, `--ace-control-border`, and `--ace-focus-border`; its behavior and 44px step buttons are unchanged.
+- `PrimerNumberField.vue` supplies associated labels, named step buttons, and required-number behavior. Empty edits stay editable while focused; the model retains the last valid number and restores it on leaving an empty field.
+- The local text-field, checkbox, toggle, and button adapters use the shared semantic surface, focus, border, foreground, and state contracts while retaining their existing application APIs and layouts.
+
+## Appearance contract
+
+The header offers **System**, **Light**, and **Dark**. Dark remains the application default; a choice is saved in `ace-bacnet-theme`. The inline bootstrap resolves the choice before CSS paints. System follows live OS changes; explicit choices override them. Switching still works in memory when preference storage is unavailable.
+
+Set `data-ace-theme="light"` or `"dark"` on `<html>`, including for teleported/native dialogs. `data-ace-theme-preference` records the user's selected mode. The page's browser theme-color metadata follows the resolved theme.
+
+Both themes keep fixed brand swatches and lime filled primary actions. Accent text uses `--ace-primary-text`; filled primary actions use `--ace-on-primary`. Shared success, warning, danger, input, focus, hover, and overlay tokens adapt to the viewing surface. The legacy `--primary` alias represents **accent text**; use `--ace-primary` explicitly for a lime fill.
+
+Header and footer logos use the supplied light/dark-background SVG assets. Do not apply CSS inversion or palette-wide icon recoloring. The app's inline network symbols inherit semantic colors; none of these monochrome symbols depends on the pale functional icon exceptions in the shared asset library. Product/identity colors and user-selected network colors retain their meaning.
+
+## Audit findings and changes
+
+| Area | Finding / resolution |
+| --- | --- |
+| Token snapshot | The old dark-only copy lacked current semantic roles. Added the canonical dual-theme snapshot and theme-aware application aliases. |
+| Numeric component | Three CSS declarations lagged the shared component. Refreshed the exact snapshot. |
+| Controls | Replaced hard-coded dark fields and pale dark-mode status text with semantic tokens; retained existing interaction contracts. |
+| Primary/secondary actions | Separated lime fills from readable accent text; secondary actions now use the shared light-mode blue. |
+| Main pages | Updated page/card/inset surfaces and text across planner, subnet/MS/TP calculators, primer, quiz, glossary, and diagram previews. |
+| SVG previews | Converted live neutral surfaces, labels, connection colors, and relationship states to theme-aware roles. Preserved literal marker attributes for self-contained exports; browser-only CSS adapts preview markers. |
+| Logos | Reused the supplied light-background logo; no new artwork or filters. |
+| Dialogs | Root theme inheritance and canonical control/overlay roles cover dialogs and popovers. |
+| Exports and share artwork | Standalone SVG/PDF/XLSX styles and quiz share images have independent palettes and do not acquire a runtime CSS dependency. Existing export theme choices remain separate from app appearance. |
+
+### Remaining adoption work
+
+This was an appearance and recent-change audit, not a full component rewrite. Several planner and MS/TP **quantity** fields still use native numeric inputs; migrate these to `AceNumberInput` in a separate interaction/layout pass, allowing room for the canonical 44px step buttons. MAC addresses and other numeric identifiers are not quantity/setpoint controls and may retain direct-entry inputs.
+
+Standalone export typography still uses its existing fallback font stack. Changing export layout/font metrics and fully auditing user-supplied network colors need separate validation. A sample-page contrast check is not a complete accessibility certification.
+
+## Verification
+
+Theme tests cover the saved preference, pre-paint bootstrap, dark default, live OS changes, explicit overrides, storage failures, cross-tab updates, and listener cleanup. Browser checks cover all six tabs, the two calculator modes, theme-aware logos, system switching, and mobile rendering. All 207 app tests and the production build pass. Automated color-contrast checks found no violations on the sampled default views of all six tabs in either theme after correcting a primer packet label. These checks exclude many interactive states and user-supplied palettes. A browser export check confirmed the downloaded SVG remains self-contained, and the PDF dialog inherits light surfaces/text. The shared visual-system test suite was also run successfully (36 tests).

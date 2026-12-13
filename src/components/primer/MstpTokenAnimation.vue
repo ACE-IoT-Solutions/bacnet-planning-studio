@@ -64,7 +64,7 @@ onUnmounted(() => cancelAnimationFrame(frame));
 </script>
 
 <style scoped>
-.token-demo { min-width: 0; max-width: 100%; box-sizing: border-box; padding: .8rem; background: rgba(0,0,0,.18); border-radius: var(--radius-md); overflow-wrap: anywhere; }
+.token-demo { min-width: 0; max-width: 100%; box-sizing: border-box; padding: .8rem; background: var(--app-inset-bg); border-radius: var(--radius-md); overflow-wrap: anywhere; }
 header { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; } header strong { margin-right: auto; }
 button { padding: .4rem .6rem; background: transparent; border: 1px solid var(--border-color); color: var(--secondary); border-radius: var(--radius-sm); cursor: pointer; }
 p, small { font-size: .75rem; color: var(--text-secondary); line-height: 1.5; }
@@ -74,5 +74,5 @@ text { fill: currentColor; font: 12px var(--font-mono, monospace); }
 .mac-slots { display: flex; flex-wrap: wrap; gap: .25rem; max-height: 11rem; overflow: auto; margin-bottom: .75rem; }
 .mac-slots span { display: grid; place-items: center; min-width: 2.5rem; padding: .25rem; border: 1px dashed var(--border-color); color: var(--text-muted); font-size: .8rem; }
 .mac-slots small { font-size: .55rem; color: inherit; }
-.mac-slots .active { border-style: solid; color: var(--secondary); }.mac-slots .owner { background: var(--primary); color: #17191e; }.mac-slots .probing { background: #fbbf24; color: #17191e; }
+.mac-slots .active { border-style: solid; color: var(--secondary); }.mac-slots .owner { background: var(--ace-primary); color: var(--ace-on-primary); }.mac-slots .probing { background: var(--ace-warning-soft); color: var(--ace-warning-text); }
 </style>

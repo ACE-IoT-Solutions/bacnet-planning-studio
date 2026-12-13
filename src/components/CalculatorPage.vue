@@ -121,7 +121,7 @@
                 </tr>
                 <tr>
                   <td class="label">Broadcast IP</td>
-                  <td class="value" style="font-weight: 600; color: #fff;">{{ detailsA.broadcast }}</td>
+                  <td class="value" style="font-weight: 600; color: var(--ace-text);">{{ detailsA.broadcast }}</td>
                 </tr>
                 <tr>
                   <td class="label">Usable IP Range</td>
@@ -152,7 +152,7 @@
                 </tr>
                 <tr>
                   <td class="label">Broadcast IP</td>
-                  <td class="value" style="font-weight: 600; color: #fff;">{{ detailsB.broadcast }}</td>
+                  <td class="value" style="font-weight: 600; color: var(--ace-text);">{{ detailsB.broadcast }}</td>
                 </tr>
                 <tr>
                   <td class="label">Usable IP Range</td>
@@ -198,7 +198,7 @@
 
           <!-- Switch A -->
           <g class="node-group" id="sim-node-swA">
-            <rect x="290" y="200" width="60" height="40" rx="6" fill="#1e293b" stroke="#475569" stroke-width="2"></rect>
+            <rect x="290" y="200" width="60" height="40" rx="6" fill="var(--app-node-bg)" stroke="#475569" stroke-width="2"></rect>
             <use href="#ace-sim-network" class="sim-node-icon" x="310" y="204" width="20" height="20" />
             <text x="320" y="234" class="sim-node-caption">
               {{ isRouted ? 'Switch A' : 'Switch' }}
@@ -207,7 +207,7 @@
 
           <!-- Switch B -->
           <g v-show="isRouted" class="node-group" id="sim-node-swB">
-            <rect x="450" y="200" width="60" height="40" rx="6" fill="#1e293b" stroke="#475569" stroke-width="2"></rect>
+            <rect x="450" y="200" width="60" height="40" rx="6" fill="var(--app-node-bg)" stroke="#475569" stroke-width="2"></rect>
             <use href="#ace-sim-network" class="sim-node-icon" x="470" y="204" width="20" height="20" />
             <text x="480" y="234" class="sim-node-caption">Switch B</text>
           </g>
@@ -242,15 +242,15 @@
 
           <!-- BBMD Visual Overlays -->
           <g v-show="isRouted && bbmdEnabled" id="sim-bbmd-a">
-            <rect x="70" y="70" width="60" height="20" rx="4" fill="var(--primary)" stroke="var(--primary)" stroke-width="1"></rect>
-            <text x="100" y="83" font-family="Inter" font-size="9" font-weight="600" fill="#121212" text-anchor="middle">BBMD A</text>
-            <text x="100" y="103" font-family="Inter" font-size="8" fill="var(--primary)" text-anchor="middle">{{ bbmdAIp }}</text>
+            <rect x="70" y="70" width="60" height="20" rx="4" fill="var(--ace-primary)" stroke="var(--primary)" stroke-width="1"></rect>
+            <text x="100" y="83" font-family="var(--font-sans)" font-size="9" font-weight="600" fill="var(--ace-on-primary)" text-anchor="middle">BBMD A</text>
+            <text x="100" y="103" font-family="var(--font-sans)" font-size="8" fill="var(--primary)" text-anchor="middle">{{ bbmdAIp }}</text>
           </g>
 
           <g v-show="isRouted && bbmdEnabled" id="sim-bbmd-b">
-            <rect x="670" y="70" width="60" height="20" rx="4" fill="var(--secondary)" stroke="var(--secondary)" stroke-width="1"></rect>
-            <text x="700" y="83" font-family="Inter" font-size="9" font-weight="600" fill="#121212" text-anchor="middle">BBMD B</text>
-            <text x="700" y="103" font-family="Inter" font-size="8" fill="var(--secondary)" text-anchor="middle">{{ bbmdBIp }}</text>
+            <rect x="670" y="70" width="60" height="20" rx="4" fill="var(--ace-secondary-soft)" stroke="var(--secondary)" stroke-width="1"></rect>
+            <text x="700" y="83" font-family="var(--font-sans)" font-size="9" font-weight="600" fill="var(--secondary)" text-anchor="middle">BBMD B</text>
+            <text x="700" y="103" font-family="var(--font-sans)" font-size="8" fill="var(--secondary)" text-anchor="middle">{{ bbmdBIp }}</text>
           </g>
         </svg>
 
