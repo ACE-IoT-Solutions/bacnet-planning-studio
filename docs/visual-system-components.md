@@ -48,3 +48,7 @@ Standalone export typography still uses its existing fallback font stack. Changi
 ## Verification
 
 Theme tests cover the saved preference, pre-paint bootstrap, dark default, live OS changes, explicit overrides, storage failures, cross-tab updates, and listener cleanup. Browser checks cover all six tabs, the two calculator modes, theme-aware logos, system switching, and mobile rendering. All 207 app tests and the production build pass. Automated color-contrast checks found no violations on the sampled default views of all six tabs in either theme after correcting a primer packet label. These checks exclude many interactive states and user-supplied palettes. A browser export check confirmed the downloaded SVG remains self-contained, and the PDF dialog inherits light surfaces/text. The shared visual-system test suite was also run successfully (36 tests).
+
+## Metric error indicators
+
+MS/TP error statuses reuse the canonical `AceBadge` danger component from `../ace-visual-system/src/components/AceBadge.vue` (copied unchanged into `src/components/AceBadge.vue`). Its soft fill, border and text use semantic danger tokens in both themes. A boxed X is a product-specific decorative glyph, not an upstream icon-library asset. Explicit status text carries the meaning; the badge is noninteractive. This replaces the bare X that could read as multiplication beneath a metric.
