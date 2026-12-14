@@ -3,10 +3,12 @@ import { mstpOfferedRate, mstpPollTargets } from './mstp-traffic';
 import { responseTiming } from './device-timing';
 import { arc156PacketMs, arc156UnicastOverheadMs } from './serial-timing';
 
-export type MstpService = 'read-property' | 'read-property-multiple' | 'who-is';
+export type MstpService = 'read-property' | 'read-property-multiple' | 'write-property' | 'who-is';
 export interface MstpScheduler {
   id: number;
   name: string;
+  /** Imported workload family; individual schedules retain their own queues and timings. */
+  captureGroup?: string;
   enabled: boolean;
   sourceId: number;
   sourceEndpoint?: 'local' | 'external';
@@ -22,17 +24,22 @@ export interface MstpScheduler {
   /** Estimated routed NPCI size; configurable because addresses/transports vary. */
   routedNpduBytes?: number;
   externalReplyDelayMs?: number;
+  /** Reply Postponed: application reply is queued at the recipient for its token. */
+  /** Explicit discovery responders; duplicates represent separate routed identities. Undefined asks all other managers. */
+  whoIsReplyMacs?: number[];
+  replyMode?: 'immediate' | 'postponed';
 }
 export const MSTP_SERVICES = {
   'read-property': { label: 'ReadProperty', requestBytes: 16, responseBytes: 32 },
   'read-property-multiple': { label: 'ReadPropertyMultiple', requestBytes: 32, responseBytes: 128 },
+  'write-property': { label: 'WriteProperty', requestBytes: 24, responseBytes: 3 },
   'who-is': { label: 'Global Who-Is', requestBytes: 2, responseBytes: 20 }
 } as const;
 export function createMstpScheduler(id: number, sourceId: number, service: MstpService = 'read-property'): MstpScheduler {
   return { id, name: MSTP_SERVICES[service].label, enabled: true, sourceId, service, targetMode: 'all', targetMac: 1,
     intervalSeconds: service === 'who-is' ? 30 : 1, startSeconds: 0, runs: null,
     requestBytes: MSTP_SERVICES[service].requestBytes, responseBytes: MSTP_SERVICES[service].responseBytes,
-    sourceEndpoint: 'local', routedNpduBytes: 12, externalReplyDelayMs: 10 };
+    sourceEndpoint: 'local', replyMode: 'immediate', routedNpduBytes: 12, externalReplyDelayMs: 10 };
 }
 export interface MstpStream {
   id: string;
@@ -49,6 +56,9 @@ export interface MstpStream {
   npduBytes: number;
   sourceExternal?: boolean;
   destinationExternal?: boolean;
+  /** Explicit discovery responders; duplicates represent separate routed identities. Undefined asks all other managers. */
+  whoIsReplyMacs?: number[];
+  replyMode?: 'immediate' | 'postponed';
   routingRouterId?: number;
   externalReplyDelayMs?: number;
 }
@@ -62,7 +72,7 @@ export function mstpStreams(input: MstpThroughputInput): MstpStream[] {
       confirmed: s.service !== 'who-is', requestBytes: s.requestBytes, responseBytes: s.responseBytes,
       npduBytes: Math.max(input.npduBytes, s.service === 'who-is' ? 6 : 2,
         s.sourceEndpoint === 'external' || s.targetMode === 'external' ? s.routedNpduBytes ?? 12 : 2),
-      sourceExternal: s.sourceEndpoint === 'external', destinationExternal: s.service !== 'who-is' && s.targetMode === 'external',
+      whoIsReplyMacs: s.whoIsReplyMacs, replyMode: s.replyMode ?? 'immediate', sourceExternal: s.sourceEndpoint === 'external', destinationExternal: s.service !== 'who-is' && s.targetMode === 'external',
       routingRouterId: s.targetMode === 'external' ? input.devices.find(d => d.mac === s.targetMac)?.id : s.sourceId,
       externalReplyDelayMs: s.targetMode === 'external' ? s.externalReplyDelayMs ?? 10 : 0 };
   });
@@ -96,20 +106,22 @@ export function mstpSchedulerLoads(input: MstpThroughputInput) {
     const source = loads.get(stream.sourceId)!;
     source.rate += rate;
     const targetTimes = stream.targets.map(mac => mstpServiceTiming(input, stream, mac));
-    source.time += rate * (input.protocol === 'arc156' ? targetTimes[0]!.requestMs + (stream.confirmed ? arc156UnicastOverheadMs(input.arc156!) : input.arc156!.turnaroundMs) : targetTimes.reduce((s, t) => s + t.exchangeCompletionMs, 0) / targetTimes.length + 40000 / input.baudRate);
+    source.time += rate * (input.protocol === 'arc156' ? targetTimes[0]!.requestMs + (stream.confirmed ? arc156UnicastOverheadMs(input.arc156!) : input.arc156!.turnaroundMs) : (stream.replyMode === 'postponed' ? targetTimes[0]!.requestMs + Math.max(40000 / input.baudRate, input.replyDelayMs) + 80000 / input.baudRate : targetTimes.reduce((s, t) => s + t.exchangeCompletionMs, 0) / targetTimes.length) + 40000 / input.baudRate);
     stream.targets.forEach(mac => source.targets.add(mac));
-    if (input.protocol === 'arc156' && stream.confirmed) for (const mac of stream.targets) {
+    if ((input.protocol === 'arc156' || stream.replyMode === 'postponed') && stream.confirmed) for (const mac of stream.targets) {
       const device = input.devices.find(d => d.mac === mac)!;
       const target = loads.get(device.id)!;
       target.rate += rate / stream.targets.length;
-      target.time += rate / stream.targets.length * (arc156PacketMs(stream.responseBytes, stream.npduBytes) + arc156UnicastOverheadMs(input.arc156!));
+      target.time += rate / stream.targets.length * (input.protocol === 'arc156' ? arc156PacketMs(stream.responseBytes, stream.npduBytes) + arc156UnicastOverheadMs(input.arc156!) : (stream.responseBytes + stream.npduBytes + 10) * 10000 / input.baudRate + 40000 / input.baudRate);
       target.targets.add(input.devices.find(d => d.id === stream.sourceId)!.mac);
     }
     if (stream.service === 'who-is') for (const device of input.devices) {
       if (device.id === stream.sourceId || device.role === 'responder') continue;
+      const multiplier = stream.whoIsReplyMacs === undefined ? 1 : stream.whoIsReplyMacs.filter(mac => mac === device.mac).length;
+      if (!multiplier) continue;
       const target = loads.get(device.id)!;
-      target.rate += rate;
-      target.time += rate * (input.protocol === 'arc156' ? arc156PacketMs(stream.responseBytes, stream.npduBytes) + input.arc156!.turnaroundMs : (stream.responseBytes + stream.npduBytes + 10) * 10000 / input.baudRate + 40000 / input.baudRate);
+      target.rate += rate * multiplier;
+      target.time += rate * multiplier * (input.protocol === 'arc156' ? arc156PacketMs(stream.responseBytes, stream.npduBytes) + input.arc156!.turnaroundMs : (stream.responseBytes + stream.npduBytes + 10) * 10000 / input.baudRate + 40000 / input.baudRate);
       target.targets.add(255);
     }
   }

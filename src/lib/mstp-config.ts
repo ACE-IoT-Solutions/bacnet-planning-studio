@@ -1,12 +1,14 @@
 import { calculateMstpThroughput, type MstpThroughputInput } from './mstp-throughput';
 import type { MstpScheduler } from './mstp-schedulers';
 import { validateDeviceProfiles, type DeviceTimingProfile } from './device-timing';
+import type { CaptureEvidence } from './mstp-capture';
 import { createArc156Settings, type Arc156Settings } from './serial-timing';
 
 export interface MstpConfig {
   format: 'bacnet-studio-mstp';
   version: 2;
   title: string;
+  capture?: CaptureEvidence;
   input: MstpThroughputInput & { schedulers: MstpScheduler[] };
 }
 const object = (value: unknown): Record<string, unknown> => {
@@ -58,6 +60,27 @@ function parseArc156(raw: unknown): Arc156Settings {
   return { turnaroundMs: number(a.turnaroundMs), linkTimeoutMs: number(a.linkTimeoutMs), unresponsiveEvery: number(a.unresponsiveEvery),
     reconfigurations: a.reconfigurations.map(raw => { const e = object(raw); return { id: id(e.id), startSeconds: number(e.startSeconds), durationSeconds: number(e.durationSeconds), reason: text(e.reason) }; }) };
 }
+function parseCaptureEvidence(raw: unknown): CaptureEvidence | undefined {
+  if (raw === undefined) return undefined;
+  const c = object(raw);
+  const count = (v: unknown) => { const n = number(v); if (n < 0 || n > 1e12) throw new Error('Invalid capture statistic.'); return n; };
+  const nullable = (v: unknown) => v === null ? null : count(v);
+  if (!Array.isArray(c.nodes) || c.nodes.length > 128 || !Array.isArray(c.workloads) || c.workloads.length > 10000 || !Array.isArray(c.warnings) || c.warnings.length > 100) throw new Error('Invalid capture evidence.');
+  return { filename: text(c.filename), sha256: text(c.sha256, 64), decoder: text(c.decoder), decoderVersion: text(c.decoderVersion),
+    interfaceId: id(c.interfaceId), durationSeconds: count(c.durationSeconds), packets: count(c.packets), validFrames: count(c.validFrames),
+    invalidPackets: count(c.invalidPackets), unsupportedPackets: count(c.unsupportedPackets), timestampMissing: count(c.timestampMissing),
+    requests: count(c.requests), retries: count(c.retries), unsupportedRequests: count(c.unsupportedRequests), unmatchedReplies: count(c.unmatchedReplies), postponedFrames: count(c.postponedFrames),
+    warnings: c.warnings.map(v => text(v, 4000)), nodes: c.nodes.map(raw => { const n = object(raw); return {
+      mac: count(n.mac), instance: nullable(n.instance), vendorId: nullable(n.vendorId), tokenSeen: boolean(n.tokenSeen), router: boolean(n.router),
+      maxInfoFramesLowerBound: count(n.maxInfoFramesLowerBound), maxMasterLowerBound: count(n.maxMasterLowerBound), maxMasterWrap: nullable(n.maxMasterWrap) };
+    }), workloads: c.workloads.map(raw => { const w = object(raw); return {
+      id: id(w.id), name: text(w.name), signature: text(w.signature, 8192), source: text(w.source), destination: text(w.destination),
+      service: choice(w.service, ['read-property', 'read-property-multiple', 'write-property', 'who-is'] as const), count: count(w.count), retries: count(w.retries), replies: count(w.replies), errors: count(w.errors), postponed: count(w.postponed),
+      firstSeconds: count(w.firstSeconds), lastSeconds: count(w.lastSeconds), meanIntervalSeconds: nullable(w.meanIntervalSeconds), medianIntervalSeconds: nullable(w.medianIntervalSeconds),
+      minIntervalSeconds: nullable(w.minIntervalSeconds), maxIntervalSeconds: nullable(w.maxIntervalSeconds), meanResponseMs: nullable(w.meanResponseMs),
+      requestBytes: count(w.requestBytes), responseBytes: count(w.responseBytes), responseSizeObserved: boolean(w.responseSizeObserved) };
+    }) };
+}
 /** Build an allowlisted object, then validate protocol constraints before replacing live state. */
 export function parseMstpConfig(raw: unknown, options: { draft?: boolean } = {}): MstpConfig {
   const file = object(raw);
@@ -77,9 +100,11 @@ export function parseMstpConfig(raw: unknown, options: { draft?: boolean } = {})
   if (new Set(devices.map(d => d.id)).size !== devices.length) throw new Error('Device IDs must be unique.');
   const schedulers = source.schedulers.map(raw => {
     const s = object(raw);
-    return { id: id(s.id), name: text(s.name), enabled: boolean(s.enabled), sourceId: number(s.sourceId),
+    return { id: id(s.id), name: text(s.name), captureGroup: s.captureGroup === undefined ? undefined : text(s.captureGroup), enabled: boolean(s.enabled), sourceId: number(s.sourceId),
+      whoIsReplyMacs: s.whoIsReplyMacs === undefined ? undefined : (() => { if (!Array.isArray(s.whoIsReplyMacs) || s.whoIsReplyMacs.length > 1000) throw new Error('Invalid discovery responder list.'); return s.whoIsReplyMacs.map(number); })(),
+      replyMode: choice(s.replyMode ?? 'immediate', ['immediate', 'postponed'] as const),
       sourceEndpoint: choice(s.sourceEndpoint ?? 'local', ['local', 'external'] as const),
-      service: choice(s.service, ['read-property', 'read-property-multiple', 'who-is'] as const),
+      service: choice(s.service, ['read-property', 'read-property-multiple', 'write-property', 'who-is'] as const),
       targetMode: choice(s.targetMode, ['single', 'all', 'external'] as const), targetMac: number(s.targetMac),
       intervalSeconds: number(s.intervalSeconds), startSeconds: number(s.startSeconds), runs: s.runs === null ? null : number(s.runs),
       requestBytes: number(s.requestBytes), responseBytes: number(s.responseBytes),
@@ -94,7 +119,7 @@ export function parseMstpConfig(raw: unknown, options: { draft?: boolean } = {})
     usageTimeoutMs: number(source.usageTimeoutMs), durationSeconds: number(source.durationSeconds), queueDepth: number(source.queueDepth ?? 100),
     timeoutMs: number(source.timeoutMs ?? 3000), timeoutScope: choice(source.timeoutScope ?? 'transaction', ['transaction', 'reply'] as const), devices, schedulers };
   if (!options.draft) { const result = calculateMstpThroughput(input); if (!result.valid) throw new Error(result.errors.join(' ')); }
-  return { format: 'bacnet-studio-mstp', version: 2, title: text(file.title, 160), input };
+  return { format: 'bacnet-studio-mstp', version: 2, title: text(file.title, 160), capture: parseCaptureEvidence(file.capture), input };
 }
 export function mstpFilename(title: string) {
   return title.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase().slice(0, 80) || 'mstp-simulation';

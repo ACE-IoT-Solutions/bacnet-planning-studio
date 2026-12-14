@@ -11,11 +11,13 @@
       <label>Simulation name<input v-model="simulationTitle" maxlength="160" aria-label="Simulation name"></label>
       <AppButton :disabled="!result.valid" @click="saveConfig">Save configuration</AppButton>
       <AppButton :disabled="loadingConfig" @click="configFile?.click()">{{ loadingConfig ? 'Restoring…' : 'Restore configuration' }}</AppButton>
+      <MstpCaptureImport @apply="applyCaptureConfig" />
       <AppButton @click="resetDialog?.showModal()">Reset configuration</AppButton>
       <AppButton :disabled="!result.valid || exportingPdf" @click="pdfDialog?.open()">{{ exportingPdf ? 'Building PDF…' : 'Export PDF' }}</AppButton>
       <input ref="configFile" type="file" class="sr-only" tabindex="-1" accept="application/json,.json" aria-label="Restore MS/TP configuration file" @change="restoreConfig">
     </div>
     <p v-if="fileNotice" :role="fileError ? 'alert' : 'status'" :class="{ 'mstp-file-error': fileError }">{{ fileNotice }}</p>
+    <details v-if="captureEvidence" class="mstp-advanced"><summary>Capture baseline · {{ captureEvidence.filename }}</summary><p class="field-hint">{{ captureEvidence.durationSeconds.toFixed(2) }} seconds · {{ captureEvidence.validFrames }} valid frames · {{ captureEvidence.workloads.length }} detailed capture patterns. Baseline evidence is retained with saved configurations; edits change the simulation, not the captured measurements.</p><AppButton size="sm" @click="regroupCapturedSchedules">Group captured schedules by heuristic</AppButton><ul><li v-for="warning in captureEvidence.warnings" :key="warning">{{ warning }}</li></ul><p class="field-hint capture-fingerprint">SHA-256: {{ captureEvidence.sha256 }}</p></details>
     <p v-if="storageNotice" class="field-hint" role="status">{{ storageNotice }}</p>
     <dialog ref="resetDialog" class="pdf-export-dialog" aria-labelledby="serial-reset-title">
       <h3 id="serial-reset-title">Reset simulation</h3>
@@ -88,7 +90,7 @@
       <details v-if="!isArc"><summary>Unconstrained token-budget reference</summary><p class="field-hint">Estimated rotation {{ number(result.rotationMs) }} ms · {{ number(result.capacity) }} work items/sec with every participating sender continuously backlogged. Includes expected discovery fan-out and mixed frame sizes, but excludes queue limits and deadlines. This reference is not the successful request rate.</p></details>
     </div>
     <DeviceTimingLibrary :profiles="profiles" />
-    <MstpSchedulerEditor :protocol="settings.protocol" :schedulers="schedulers" :devices="devices" :results="result.valid ? result.queue.schedulers : undefined" @add="addScheduler" @remove="removeScheduler" />
+    <MstpSchedulerEditor :duration-seconds="settings.durationSeconds" :protocol="settings.protocol" :schedulers="schedulers" :devices="devices" :results="result.valid ? result.queue.schedulers : undefined" @add="addScheduler" @remove="removeScheduler" />
 
     <p v-if="isArc && result.valid" class="field-hint">ARC156 sample: {{ latency(result.queue.rotation.meanMs) }} mean token rotation · {{ latency(result.queue.rotation.maxMs) }} maximum · {{ result.queue.reconfiguration.events }} scheduled reconfigurations · {{ number(result.queue.reconfiguration.downtimeMs / 1000) }} seconds scheduled outage · {{ result.queue.devices.reduce((n, d) => n + d.responses.rejected, 0) }} reply queue rejections · {{ result.queue.devices.reduce((n, d) => n + d.linkTimeouts, 0) }} link timeouts. Rotation statistics include outages. Reply queue losses leave initiators waiting for their application deadlines.</p>
     <div class="mstp-device-heading"><div><h3>Devices & token budgets</h3><p class="field-hint">Listening token holders can answer reads and queue discovery I-Am. Non-token responders can answer directed reads but cannot originate I-Am without a proxy.</p></div>
@@ -129,13 +131,13 @@
           <p>External egress: {{ queueDeviceResult(router.id)!.router.egressForwarded }} requests forwarded · {{ queueDeviceResult(router.id)!.router.forwardingInFlight }} forwarding in flight · {{ queueDeviceResult(router.id)!.router.peakForwarding }} peak · {{ number(queueDeviceResult(router.id)!.router.meanForwarding) }} average in flight.</p>
         </template>
       </article>
-      <p class="field-hint">{{ isArc ? 'ARC156' : 'MS/TP' }} queue depth is waiting work for the router’s own token visits. External forwarding is shown separately; it is in-flight forwarding state, not a simulated IP transmit queue. External link bandwidth/concurrency and Reply Postponed are not modeled. Routed header sizes are adjustable estimates.</p>
+      <p class="field-hint">{{ isArc ? 'ARC156' : 'MS/TP' }} queue depth is waiting work for the router’s own token visits. External forwarding is shown separately; it is in-flight forwarding state, not a simulated IP transmit queue. External link bandwidth/concurrency is not modeled. Reply Postponed queues replies on the router’s token. Routed header sizes are adjustable estimates.</p>
     </section>
     <p v-if="isArc" class="field-hint">ARC156 requests, replies and I-Am each consume their sender’s one-packet token visit. The reply shares its responder’s FIFO queue with locally initiated traffic. A full reply queue drops that response; late application replies still consume wire time. Queue limits include response packets, while work-item totals count originating requests and I-Am only.</p>
     <details class="mstp-assumptions"><summary>How to interpret these estimates</summary>
-      <p v-if="!isArc">ReadProperty and ReadPropertyMultiple use one confirmed request and one immediate response. Sizes are editable planning estimates, not exact encodings or per-point guarantees. Segmentation, retries, Reply Postponed, CRC faults, lost tokens, and proxy discovery are not modeled.</p>
-      <p>Global Who-Is is an unconfirmed broadcast (MS/TP MAC 255; ARC156 MAC 0). Each other token holder queues one I-Am, even if it is configured as listening. It sends that I-Am on its own token visit, spending its own Max Info Frames and queue space. Non-token responders do not advertise themselves; a proxy would be required. I-Am responses are generated only after the Who-Is reaches the wire. Completing Who-Is means sending the broadcast, not completing discovery.</p>
-      <p v-if="!isArc">External source requests are queued on their selected ingress router. External destinations use a selected egress router and configurable external round-trip delay; the original MS/TP initiator holds the token for the immediate reply. Both external endpoints would bypass the trunk, so that combination is rejected. Routed NPDU size is a planning estimate, separate from APDU sizes.</p>
+      <p v-if="!isArc">ReadProperty, ReadPropertyMultiple and WriteProperty use one confirmed request and one immediate or postponed response. Sizes are editable planning estimates, not exact encodings or per-point guarantees. Segmentation, retries, CRC faults, lost tokens, and proxy discovery are not modeled.</p>
+      <p>Global Who-Is is an unconfirmed broadcast (MS/TP MAC 255; ARC156 MAC 0). By default each other token holder queues one I-Am; capture imports can restrict responders by observed identity and instance range, even if it is configured as listening. It sends that I-Am on its own token visit, spending its own Max Info Frames and queue space. Non-token responders do not advertise themselves; a proxy would be required. I-Am responses are generated only after the Who-Is reaches the wire. Completing Who-Is means sending the broadcast, not completing discovery.</p>
+      <p v-if="!isArc">External source requests are queued on their selected ingress router. External destinations use a selected egress router and configurable external round-trip delay; the original MS/TP initiator holds the token for an immediate reply. Reply Postponed instead releases the token and queues the reply at the recipient. Both external endpoints would bypass the trunk, so that combination is rejected. Routed NPDU size is a planning estimate, separate from APDU sizes.</p>
       <p>Read intervals are per target: 20 controllers at a 1-second interval means 20 requests/sec through one source. A run visits every target once, spaced across the interval; blank run count repeats until the window ends. Source MACs, targets, interval, start offset, run count, type, and sizes are independent for every scheduler.</p>
       <p v-if="!isArc">8N1 serial framing, 10-byte data-frame overhead, 8-byte token frames, and 40-bit turnaround are included. The configured NPDU header is added separately; global Who-Is and its I-Am traffic use at least 6 NPDU bytes for global routing. PFM gap scans remain amortized with Npoll=50. A sole token holder uses a virtual-visit maintenance approximation.</p>
       <p>Queues start empty. The limit counts waiting work per device, excluding in flight. Whole-transaction timeout includes queue wait; reply timeout starts at the last request bit and applies only to confirmed reads. Expired work is not retried. Bytes already being sent are not interrupted by an application timeout; late replies still occupy the wire and may trigger discovery responses.</p>
@@ -150,6 +152,9 @@
 
 <script setup lang="ts">
 import { computed, reactive, ref, watch, onBeforeUnmount } from 'vue';
+import MstpCaptureImport from './MstpCaptureImport.vue';
+import { groupCaptureSchedule, mstpWorkloadGroups } from '../lib/mstp-workload-groups';
+import type { CaptureEvidence } from '../lib/mstp-capture';
 import MstpSchedulerEditor from './MstpSchedulerEditor.vue';
 import MstpMetric from './MstpMetric.vue';
 import MstpRequestFlow from './MstpRequestFlow.vue';
@@ -165,6 +170,7 @@ import { calculateMstpThroughput, type MstpTrafficDevice } from '../lib/mstp-thr
 
 const baudRates = [9600, 19200, 38400, 57600, 76800, 115200];
 const preset = ref('supervisor');
+const captureEvidence = ref<CaptureEvidence | undefined>();
 const simulationTitle = ref('MS/TP trunk simulation');
 const configFile = ref<HTMLInputElement | null>(null);
 const fileNotice = ref('');
@@ -199,7 +205,7 @@ const routers = computed(() => devices.value.filter(d => d.kind === 'router'));
 const result = computed(() => calculateMstpThroughput({ ...settings, devices: devices.value, schedulers: schedulers.value, deviceProfiles: profiles.value }));
 function snapshot(draft = false): MstpConfig {
   return parseMstpConfig(JSON.parse(JSON.stringify({ format: 'bacnet-studio-mstp', version: 2,
-    title: simulationTitle.value, input: { ...settings, devices: devices.value, schedulers: schedulers.value, deviceProfiles: profiles.value } })), { draft });
+    title: simulationTitle.value, capture: captureEvidence.value, input: { ...settings, devices: devices.value, schedulers: schedulers.value, deviceProfiles: profiles.value } })), { draft });
 }
 function notice(message: string, error = false) { fileNotice.value = message; fileError.value = error; }
 function saveConfig() {
@@ -218,7 +224,7 @@ async function restoreConfig(event: Event) {
   if (!file) return;
   loadingConfig.value = true;
   try {
-    if (file.size > 2 * 1024 * 1024) throw new Error('Choose a configuration file smaller than 2 MB.');
+    if (file.size > 16 * 1024 * 1024) throw new Error('Choose a configuration file smaller than 16 MB.');
     const config = parseMstpConfig(JSON.parse(await file.text()));
     applyRestoredConfig(config);
     notice(`Restored ${config.title || 'MS/TP configuration'}: ${devices.value.length} stations and ${schedulers.value.length} schedulers.`);
@@ -320,12 +326,18 @@ function loadPreset() {
     return scheduler;
   });
 }
+function regroupCapturedSchedules() {
+  const ids = new Set(captureEvidence.value?.workloads.map(w => w.id));
+  schedulers.value.filter(s => ids.has(s.id)).forEach(s => groupCaptureSchedule(s, devices.value));
+}
+function applyCaptureConfig(config: MstpConfig) { config.input.deviceProfiles = JSON.parse(JSON.stringify(profiles.value)); applyRestoredConfig(config); notice(`Imported capture: ${config.input.devices.length} stations and ${mstpWorkloadGroups(config.input.schedulers).length} workload groups. Review baud rate and timing assumptions before interpreting results.`); }
 function applyRestoredConfig(config: MstpConfig) {
   const { devices: restoredDevices, schedulers: restoredSchedulers, deviceProfiles: restoredProfiles, ...restoredSettings } = config.input;
   Object.assign(settings, restoredSettings);
   profiles.value = restoredProfiles ?? structuredClone(DEVICE_TIMING_SEEDS); timingPreset.value = 'custom';
   devices.value = restoredDevices; schedulers.value = restoredSchedulers;
   simulationTitle.value = config.title;
+  captureEvidence.value = config.capture;
   nextId = restoredDevices.reduce((n, d) => Math.max(n, d.id + 1), 0);
   nextSchedulerId = restoredSchedulers.reduce((n, s) => Math.max(n, s.id + 1), 0);
   preset.value = 'custom';
@@ -337,6 +349,7 @@ function persistConfiguration() {
   catch { storageNotice.value = 'Browser storage is unavailable or full. Use Save configuration to keep a download.'; }
 }
 function resetConfiguration(kind: 'default' | 'empty') {
+  captureEvidence.value = undefined;
   resetDialog.value?.close();
   nextId = 0; nextSchedulerId = 0; preset.value = 'supervisor'; loadPreset();
   settings.arc156 = createArc156Settings(); settings.replyStartTimeoutMs = 255; timingPreset.value = 'custom';
@@ -349,12 +362,13 @@ try {
   if (saved) { applyRestoredConfig(parseMstpConfig(JSON.parse(saved), { draft: true })); storageNotice.value = 'Restored your saved browser configuration.'; }
 } catch { storageNotice.value = 'The saved browser draft could not be restored. Default settings are shown.'; }
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
-watch([settings, devices, schedulers, profiles, simulationTitle], () => { clearTimeout(saveTimer); saveTimer = setTimeout(persistConfiguration, 200); }, { deep: true, flush: 'post' });
+watch([settings, devices, schedulers, profiles, simulationTitle, captureEvidence], () => { clearTimeout(saveTimer); saveTimer = setTimeout(persistConfiguration, 200); }, { deep: true, flush: 'post' });
 window.addEventListener('pagehide', persistConfiguration);
 onBeforeUnmount(() => { clearTimeout(saveTimer); persistConfiguration(); window.removeEventListener('pagehide', persistConfiguration); });
 </script>
 
 <style scoped>
+.capture-fingerprint { overflow-wrap: anywhere; }
 .mstp-calculator { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.3rem; min-width: 0; }
 .scheduler-actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1rem; }
 .reconfiguration-event { margin: .8rem 0; }

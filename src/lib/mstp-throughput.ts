@@ -106,7 +106,7 @@ export function calculateMstpThroughput(input: MstpThroughputInput) {
     seen.add(device.mac);
     if (!arc && device.role !== 'responder') check(device.mac <= input.maxMaster, `${label}: MAC ${device.mac} exceeds Max Master ${input.maxMaster}.`);
     check(device.responseDelayMs === undefined || device.responseDelayMs === null || inRange(device.responseDelayMs, 0, arc ? 60000 : 250), `${label}: response override exceeds this protocol's modeled processing range.`);
-    if (input.confirmed || input.schedulers !== undefined) for (const service of ['read-property', 'read-property-multiple', 'who-is']) check(inRange(responseTiming(input, device, service).delayMs, 0, arc ? 60000 : 250), `${label}: selected ${service} processing time exceeds this protocol's modeled range.`);
+    if (input.confirmed || input.schedulers !== undefined) for (const service of ['read-property', 'read-property-multiple', 'write-property', 'who-is']) check(inRange(responseTiming(input, device, service).delayMs, 0, arc ? 60000 : 250), `${label}: selected ${service} processing time exceeds this protocol's modeled range.`);
     if (device.kind === 'router') check(device.role !== 'responder', `${label}: the modeled router must be a token holder.`);
     if (input.schedulers !== undefined && device.role !== 'responder') {
       check(device.maxInfoFrames === null || inRange(device.maxInfoFrames, 1, 255, true), `${label}: Max Info Frames override must be 1–255.`);
@@ -137,8 +137,11 @@ export function calculateMstpThroughput(input: MstpThroughputInput) {
     if (s.targetMode === 'external') {
       check(input.devices.some(d => d.mac === s.targetMac && d.id !== s.sourceId && d.kind === 'router'), `${label}: select another router for the external destination.`);
       const router = input.devices.find(d => d.mac === s.targetMac);
-      check(inRange(s.externalReplyDelayMs ?? 10, 0, (arc ? 60000 : 250) - responseTiming(input, router, s.service).delayMs), `${label}: total routed reply delay must be ≤${arc ? 60000 : 250} ms; Reply Postponed is not modeled.`);
+      check(inRange(s.externalReplyDelayMs ?? 10, 0, (arc || s.replyMode === 'postponed' ? 60000 : 250) - responseTiming(input, router, s.service).delayMs), `${label}: total routed reply delay must be ≤${arc || s.replyMode === 'postponed' ? 60000 : 250} ms for this reply mode.`);
     }
+    check(s.whoIsReplyMacs === undefined || (s.whoIsReplyMacs.length <= 1000 && s.whoIsReplyMacs.every(mac => input.devices.some(d => d.mac === mac && d.role !== 'responder' && d.id !== s.sourceId))), `${label}: discovery responders must be other token-holding stations.`);
+    check(s.replyMode === undefined || ['immediate', 'postponed'].includes(s.replyMode), `${label}: select a valid reply mode.`);
+    if (!arc && s.replyMode === 'postponed') check(input.devices.filter(d => d.id !== s.sourceId && (s.targetMode === 'all' || d.mac === s.targetMac)).every(d => d.role !== 'responder'), `${label}: postponed replies need a token-holding recipient.`);
     check(Object.hasOwn(MSTP_SERVICES, s.service), `${label}: select a supported service.`);
     check(inRange(s.intervalSeconds, .01, 86400), `${label}: interval must be 0.01–86,400 seconds.`);
     check(inRange(s.startSeconds, 0, 86400), `${label}: start offset must be 0–86,400 seconds.`);

@@ -27,6 +27,50 @@ function run(config = input()) {
   return result;
 }
 
+describe('captured service and reply behavior', () => {
+  it('charges postponed responses to the responding station, while immediate replies bypass its token queue', () => {
+    const config = input('write-property');
+    config.schedulers![0].targetMode = 'single';
+    const immediate = run(config);
+    expect(immediate.queue.devices[1].responses.sent).toBe(0);
+    config.schedulers![0].replyMode = 'postponed';
+    const postponed = run(config);
+    expect(postponed.queue.scheduled.completed).toBe(1);
+    expect(postponed.queue.devices[1].responses).toMatchObject({ offered: 1, sent: 1 });
+    expect(postponed.queue.dataFrames).toBe(2); // Reply Postponed is link control, not an APDU
+    expect(postponed.queue.scheduled.meanLatencyMs!).toBeGreaterThan(immediate.queue.scheduled.meanLatencyMs!);
+  });
+  it('lets target Info Frames limit postponed response throughput', () => {
+    const config = input();
+    Object.assign(config.schedulers![0], { targetMode: 'single', runs: null, intervalSeconds: .01, replyMode: 'postponed' });
+    config.devices[0].maxInfoFrames = 50;
+    const constrained = run(config);
+    config.devices[1].maxInfoFrames = 50;
+    const expanded = run(config);
+    expect(expanded.queue.devices[1].responses.sent).toBeGreaterThan(constrained.queue.devices[1].responses.sent);
+    expect(expanded.queue.scheduled.completed).toBeGreaterThan(constrained.queue.scheduled.completed);
+  });
+  it('keeps expired initiators expired while their delayed routed replies still consume bus time', () => {
+    const config = input(); config.devices[1].kind = 'router';
+    Object.assign(config.schedulers![0], { targetMode: 'external', replyMode: 'postponed', externalReplyDelayMs: 500 });
+    config.timeoutMs = 20;
+    const result = run(config);
+    expect(result.queue.scheduled.completed).toBe(0); expect(result.queue.scheduled.timedOut).toBe(1);
+    expect(result.queue.devices[1].responses.sent).toBe(1); expect(result.queue.devices[1].router.egressForwarded).toBe(1);
+    expect(result.queue.dataFrames).toBe(2);
+  });
+  it('uses explicit discovery responders, including multiple identities through one router', () => {
+    const config = input('who-is');
+    config.schedulers![0].whoIsReplyMacs = [];
+    expect(run(config).queue.discovery.expected).toBe(0);
+    config.schedulers![0].whoIsReplyMacs = [1,1];
+    const result = run(config);
+    expect(result.queue.discovery.expected).toBe(2); expect(result.queue.devices[1].iamSent).toBe(2); expect(result.queue.devices[2].iamSent).toBe(0);
+    config.schedulers![0].whoIsReplyMacs = [200];
+    expect(calculateMstpThroughput(config).valid).toBe(false);
+  });
+});
+
 describe('Independent MS/TP request schedulers', () => {
   it('fans one transmitted Who-Is out to queued I-Am on every other token holder, excluding non-token responders', () => {
     const result = run(input('who-is'));

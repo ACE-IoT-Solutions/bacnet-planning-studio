@@ -181,7 +181,7 @@ export function simulateMstpQueue(input: MstpThroughputInput, timing: MstpQueueT
     stat.latencySum += now - request.arrival; stat.waitSum += request.started - request.arrival;
   }
   function discover(request: Request) {
-    const respondents = managers.filter(d => d.id !== request.stream.sourceId);
+    const respondents = request.stream.whoIsReplyMacs === undefined ? managers.filter(d => d.id !== request.stream.sourceId) : request.stream.whoIsReplyMacs.map(mac => managers.find(d => d.mac === mac)!).filter(d => d.id !== request.stream.sourceId);
     discoveryExpected.set(request.stream.id, (discoveryExpected.get(request.stream.id) ?? 0) + respondents.length);
     for (const respondent of respondents) events.add(now + responseTiming(input, respondent, 'who-is').delayMs, 2, () => {
       const iam: MstpStream = { ...request.stream, sourceId: respondent.id, confirmed: false, service: 'custom',
@@ -189,7 +189,7 @@ export function simulateMstpQueue(input: MstpThroughputInput, timing: MstpQueueT
       enqueue(iam, targetStats(iam, arc ? 0 : 255, true));
     });
   }
-  function queueArcReply(parent: Request) {
+  function queueDeferredReply(parent: Request) {
     if (parent.stream.destinationExternal && parent.stream.routingRouterId !== undefined) forwarding(parent.stream.routingRouterId, -1);
     const target = input.devices.find(d => d.mac === parent.target.targetMac)!;
     const queue = queues.get(target.id)!;
@@ -237,7 +237,7 @@ export function simulateMstpQueue(input: MstpThroughputInput, timing: MstpQueueT
         if (request.stream.destinationExternal && request.stream.routingRouterId !== undefined) {
           queues.get(request.stream.routingRouterId)!.stat.routedEgress++; forwarding(request.stream.routingRouterId, 1);
         }
-        events.add(now + request.timing.replyDelayMs, 2, () => queueArcReply(request));
+        events.add(now + request.timing.replyDelayMs, 2, () => queueDeferredReply(request));
       } else {
         complete(request);
         if (request.stream.service === 'who-is') discover(request);
@@ -277,6 +277,16 @@ export function simulateMstpQueue(input: MstpThroughputInput, timing: MstpQueueT
       if (sent >= (arc ? 1 : device.maxInfoFrames ?? input.maxInfoFrames) || queue.stat.waiting === 0) { pass(); return; }
       const request = queue.requests[queue.head++];
       if (arc) { sent++; sendArc(request, device.id, pass); return; }
+      if (request.replyTo) {
+        const parent = request.replyTo;
+        changeWaiting(queue.stat, -1); queue.stat.replyWaiting--; request.state = 'inflight'; sent++;
+        recordWire(now, parent.timing.responseMs, true);
+        events.add(now + parent.timing.responseMs, 0, () => {
+          request.state = 'completed'; queue.stat.replySent++; complete(parent);
+          events.add(now + timing.turnaroundMs, 3, send);
+        });
+        return;
+      }
       changeWaiting(queue.stat, -1);
       request.state = 'inflight';
       request.target.waiting--; request.target.inFlight++;
@@ -293,6 +303,16 @@ export function simulateMstpQueue(input: MstpThroughputInput, timing: MstpQueueT
         queue.stat.iamSent++;
         discoverySent.set(request.stream.id, (discoverySent.get(request.stream.id) ?? 0) + 1);
       } : undefined);
+      if (request.stream.confirmed && request.stream.replyMode === 'postponed') {
+        const requestEnd = now + request.timing.requestMs;
+        const postponedStart = requestEnd + Math.max(timing.turnaroundMs, input.replyDelayMs);
+        const postponedEnd = postponedStart + timing.tokenFrameMs;
+        recordWire(postponedStart, timing.tokenFrameMs);
+        if (scope === 'reply') events.add(requestEnd + timeoutMs, 1, () => expire(device.id, request));
+        events.add(Math.max(postponedEnd, requestEnd + request.timing.replyDelayMs), 2, () => queueDeferredReply(request));
+        events.add(postponedEnd + timing.turnaroundMs, 3, send);
+        return;
+      }
       recordWire(now + request.timing.requestMs + request.timing.replyDelayMs, request.timing.responseMs, true);
       if (scope === 'reply' && request.stream.confirmed) {
         events.add(now + request.timing.requestMs + timeoutMs, 1, () => expire(device.id, request));

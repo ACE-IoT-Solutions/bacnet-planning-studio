@@ -9,3 +9,11 @@ scratch/
 *.state
 # CocoIndex Code (ccc)
 /.cocoindex_code/
+
+# Local packet captures and Rust build intermediates
+*.pcap
+*.pcapng
+*.cap
+/tools/capture-wasm/target/
+
+/tools/capture-wasm/upstream/
