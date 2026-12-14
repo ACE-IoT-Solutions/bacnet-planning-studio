@@ -1,10 +1,11 @@
 <template>
   <AppButton @click="open">Import packet capture</AppButton>
-  <dialog ref="dialog" class="capture-dialog" aria-labelledby="capture-import-title" @close="cancelRead">
-    <div class="capture-heading"><h3 id="capture-import-title">Build a trunk from a capture</h3><AppButton variant="quiet" @click="dialog?.close()">Close</AppButton></div>
-    <p>Read a native MS/TP PCAP or PCAPNG locally. Identify devices and repeated property requests, then review the generated configuration.</p>
-    <label>Packet capture (up to 64 MiB)<input type="file" accept=".pcap,.pcapng,.cap" aria-label="MS/TP packet capture" @change="readFile"></label>
-    <p role="status">{{ busy ? 'Reading capture locally…' : notice }}</p>
+  <dialog ref="dialog" class="nmap-import-dialog capture-dialog" :class="{ 'capture-dialog--preview': preview }" aria-labelledby="capture-import-title" @close="cancelRead">
+    <div class="pdf-export-dialog-header"><div><p class="eyebrow">MS/TP CAPTURE IMPORT</p><h3 id="capture-import-title">Build a trunk from a capture</h3></div><button class="pdf-dialog-close" type="button" aria-label="Close capture import" @click="dialog?.close()">×</button></div>
+    <p class="pdf-export-description">Read a native MS/TP PCAP or PCAPNG locally. Identify devices and repeated property requests, then review the generated configuration.</p>
+    <label class="bbmd-state-file-picker"><span>Packet capture (up to 64 MiB)</span><input type="file" accept=".pcap,.pcapng,.cap" aria-label="MS/TP packet capture" @change="readFile"></label>
+    <p v-if="busy || notice" role="status">{{ busy ? 'Reading capture locally…' : notice }}</p>
+    <p v-if="!decoded && !busy && !error" class="nmap-import-empty">Choose a packet capture to preview its trunk and workloads.</p>
     <p v-if="error || inferred?.error" role="alert" class="capture-error">{{ error || inferred?.error }}</p>
     <div v-if="decoded" class="capture-fields">
       <label>Capture interface<select v-model.number="options.interfaceId"><option v-for="i in interfaces" :key="i.id" :value="i.id">Interface {{ i.id }} · {{ i.count }} MS/TP frames</option></select></label>
@@ -25,8 +26,8 @@
         <AppButton v-if="limit < preview.evidence.workloads.length" size="sm" @click="limit += 100">Show more workloads</AppButton>
       </details>
       <p v-if="validationErrors.length" role="alert" class="capture-error">{{ validationErrors.join(' ') }}</p>
-      <div class="capture-heading"><AppButton :disabled="validationErrors.length > 0" @click="apply">Replace simulation with capture configuration</AppButton><AppButton variant="quiet" @click="dialog?.close()">Cancel</AppButton></div>
     </template>
+    <div class="pdf-export-dialog-actions"><AppButton @click="dialog?.close()">Cancel</AppButton><AppButton variant="primary" :disabled="!preview || busy || validationErrors.length > 0" @click="apply">Replace simulation with capture configuration</AppButton></div>
   </dialog>
 </template>
 <script setup lang="ts">
@@ -78,10 +79,9 @@ function seconds(value: number | null) { return value === null ? 'Once' : `${val
 onBeforeUnmount(cancelRead);
 </script>
 <style scoped>
-.capture-dialog { width: min(1200px, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); overflow: auto; padding: 1.5rem; color: var(--ace-text); background: var(--ace-bg-panel); border: 1px solid var(--ace-border); border-radius: var(--ace-radius-md); }
-.capture-dialog::backdrop { background: var(--ace-overlay); }
-.capture-dialog p, .capture-dialog li { font-size: .85rem; line-height: 1.6; }
-.capture-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .75rem; margin-block: 1rem; }
+.capture-dialog { max-height: calc(100dvh - 2rem); }
+.capture-dialog--preview { width: min(1120px, calc(100vw - 2rem)); }
+.capture-dialog p:not(.eyebrow):not(.pdf-export-description), .capture-dialog li { font-size: .85rem; line-height: 1.6; }
 .capture-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 1rem; }
 label { display: grid; gap: .5rem; font-size: .8rem; }
 .capture-summary { font-weight: 700; }
