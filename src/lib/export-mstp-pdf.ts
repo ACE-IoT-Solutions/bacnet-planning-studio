@@ -46,7 +46,7 @@ export async function createMstpPdf(config: MstpConfig, diagram: MstpDiagramImag
   pdf.setTextColor(diagram.text); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(17);
   titleLines.forEach((text, i) => pdf.text(text, 40, 40 + i * 21));
   pdf.setFont('helvetica', 'normal'); pdf.setFontSize(10);
-  pdf.text(`Request outcomes | ${scopeLabel} | ${diagram.allNodes ? 'All configured nodes' : 'Representative groups'} | ${diagram.theme === 'dark' ? 'Dark' : 'Light / print'}`, 40, 61 + headerExtra);
+  pdf.text(`Request outcomes | ${scopeLabel} | ${diagram.allNodes ? 'All configured nodes' : 'Representative groups'}${diagram.sourceDetail === 'external' ? ' | External request sources' : ''} | ${diagram.theme === 'dark' ? 'Dark' : 'Light / print'}`, 40, 61 + headerExtra);
   pdf.text(`Sample: ${n(q.sampleSeconds)} seconds. Counts describe the displayed simulation sample.`, 40, 78 + headerExtra);
   if (diagram.dataUrl) pdf.addImage(diagram.dataUrl, 'PNG', 40, 94 + headerExtra, chartWidth, chartHeight, undefined, 'FAST');
   else pdf.text('No work offered for this traffic selection in the sample.', 40, 120 + headerExtra);
@@ -100,6 +100,7 @@ export async function createMstpPdf(config: MstpConfig, diagram: MstpDiagramImag
     const target = input.devices.find(d => d.mac === s.targetMac);
     const stats = q.schedulers.find(d => d.id === String(s.id));
     heading(`${s.name || 'Unnamed scheduler'} (${s.enabled ? 'enabled' : 'disabled'})`);
+    if (s.sourceEndpoint === 'external') line(`External client: ${s.externalSourceLabel?.trim() || 'unspecified'}.`);
     line(`${MSTP_SERVICES[s.service].label} | source ${s.sourceEndpoint === 'external' ? 'externally routed via ' : ''}${source?.name ?? 'unavailable'} (MAC ${source?.mac ?? '?'})`);
     line(`Destination: ${s.service === 'who-is' ? `global broadcast, MAC ${arc ? 0 : 255}` : s.targetMode === 'all' ? 'all other stations' : `${s.targetMode === 'external' ? 'externally routed via ' : ''}${target?.name ?? 'unavailable'} (MAC ${s.targetMac})`}`);
     line(`Interval ${s.intervalSeconds}s ${s.service === 'who-is' ? 'per broadcast' : 'per target'}; start ${s.startSeconds}s; runs ${s.runs ?? 'continuous'}; APDU ${s.requestBytes}/${s.responseBytes} request/response bytes.`);

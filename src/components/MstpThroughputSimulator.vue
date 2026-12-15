@@ -6,7 +6,7 @@
       <label>Scenario<select v-model="preset" @change="loadPreset"><option v-if="preset === 'custom'" value="custom" disabled>Restored configuration</option><option value="supervisor">Supervisor: 1 request/sec per device</option><option value="distributed">Every device polls</option><option value="sparse">Sparse MACs, busy supervisor</option><option value="quiet">All devices listening</option></select></label>
     </div>
 
-    <PdfExportDialog id="mstp-pdf-export" ref="pdfDialog" v-model:theme="pdfTheme" dark-description="Matches the simulator flow diagram" @export="exportPdf"><p class="field-hint">Exports the current traffic selection and node detail, including the full diagram height.</p></PdfExportDialog>
+    <PdfExportDialog id="mstp-pdf-export" ref="pdfDialog" v-model:theme="pdfTheme" dark-description="Matches the simulator flow diagram" @export="exportPdf"><p class="field-hint">Exports the current traffic selection and source/destination detail, including the full diagram height.</p></PdfExportDialog>
     <div class="mstp-file-actions">
       <label>Simulation name<input v-model="simulationTitle" maxlength="160" aria-label="Simulation name"></label>
       <AppButton :disabled="!result.valid" @click="saveConfig">Save configuration</AppButton>

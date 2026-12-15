@@ -130,6 +130,7 @@ export function calculateMstpThroughput(input: MstpThroughputInput) {
     if (!s.enabled) continue;
     check(input.devices.some(d => d.id === s.sourceId && d.role === 'poller'), `${label}: select a device that can initiate requests.`);
     check(s.sourceEndpoint === undefined || ['local', 'external'].includes(s.sourceEndpoint), `${label}: select a valid source endpoint.`);
+    check(s.externalSourceLabel === undefined || typeof s.externalSourceLabel === 'string' && s.externalSourceLabel.length <= 256, `${label}: external source identity must be at most 256 characters.`);
     if (s.sourceEndpoint === 'external') {
       check(input.devices.some(d => d.id === s.sourceId && d.kind === 'router'), `${label}: select an ingress router for the external source.`);
       check(s.targetMode !== 'external', `${label}: two external endpoints do not traverse the modeled MS/TP trunk.`);

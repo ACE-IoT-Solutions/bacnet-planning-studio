@@ -12,6 +12,8 @@ export interface MstpScheduler {
   enabled: boolean;
   sourceId: number;
   sourceEndpoint?: 'local' | 'external';
+  /** Identity of the external client, independent of the physical ingress router. */
+  externalSourceLabel?: string;
   service: MstpService;
   targetMode: 'single' | 'all' | 'external';
   targetMac: number;

@@ -1,8 +1,9 @@
-import type { FlowScope } from './mstp-flow';
+import type { FlowScope, FlowSourceDetail } from './mstp-flow';
 export interface MstpDiagramImage {
   theme: 'light' | 'dark';
   scope: FlowScope;
   allNodes: boolean;
+  sourceDetail?: FlowSourceDetail;
   dataUrl: string | null;
   width: number;
   height: number;
@@ -14,7 +15,7 @@ export interface MstpDiagramImage {
 
 /** Capture the actual SVG with resolved theme styles. Draw labels with the page's
  * loaded fonts on canvas so SVG image font isolation cannot change typography. */
-export async function captureMstpDiagram(svg: SVGSVGElement | null, theme: 'light' | 'dark', scope: FlowScope, allNodes: boolean): Promise<MstpDiagramImage> {
+export async function captureMstpDiagram(svg: SVGSVGElement | null, theme: 'light' | 'dark', scope: FlowScope, allNodes: boolean, sourceDetail: FlowSourceDetail = 'grouped'): Promise<MstpDiagramImage> {
   const host = document.createElement('div');
   host.dataset.aceTheme = theme;
   host.style.cssText = 'position:fixed;left:-20000px;top:0;pointer-events:none;';
@@ -24,7 +25,7 @@ export async function captureMstpDiagram(svg: SVGSVGElement | null, theme: 'ligh
     if (clone) host.append(clone);
     const palette = getComputedStyle(host);
     const token = (name: string) => palette.getPropertyValue(`--ace-${name}`).trim();
-    const result: MstpDiagramImage = { theme, scope, allNodes, dataUrl: null, width: 1120, height: 400,
+    const result: MstpDiagramImage = { theme, scope, allNodes, sourceDetail, dataUrl: null, width: 1120, height: 400,
       background: token('bg-elevated'), panel: token('bg-panel'), text: token('text'), muted: token('text-muted') };
     if (!clone) return result;
     const box = clone.viewBox.baseVal;

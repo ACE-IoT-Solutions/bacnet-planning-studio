@@ -41,11 +41,21 @@ describe('IP-side trunk external traffic', () => {
     expect(config.input.devices.map(d => d.mac)).toEqual([0,1]);
     expect(config.input.devices[0]).toMatchObject({ kind: 'router', role: 'poller' });
     expect(config.input.schedulers).toHaveLength(2);
-    expect(config.input.schedulers[0]).toMatchObject({ sourceId: 0, sourceEndpoint: 'external', targetMode: 'single', targetMac: 1, intervalSeconds: 2, responseBytes: 23 });
+    expect(config.input.schedulers[0]).toMatchObject({ sourceId: 0, sourceEndpoint: 'external', externalSourceLabel: '192.0.2.2:47808', targetMode: 'single', targetMac: 1, intervalSeconds: 2, responseBytes: 23 });
     expect(config.input.schedulers[1]).toMatchObject({ sourceId: 1, sourceEndpoint: 'local', targetMode: 'external', targetMac: 0, responseBytes: 31 });
     expect(evidence).toMatchObject({ perspective: 'ip', network: 15, routerEndpoint: router, routerMac: 0, durationSeconds: 10, requests: 3 });
     expect(evidence.nodes.every(n => !n.tokenSeen && n.maxMasterWrap === null)).toBe(true);
     expect(parseMstpConfig(JSON.parse(JSON.stringify(config))).capture).toEqual(evidence);
+  });
+  it('restores external identities from old capture evidence and preserves explicit source edits', () => {
+    const { config } = infer();
+    const expected = config.input.schedulers[0].externalSourceLabel;
+    delete config.input.schedulers[0].externalSourceLabel;
+    expect(parseMstpConfig(config).input.schedulers[0].externalSourceLabel).toBe(expected);
+    config.input.schedulers[0].externalSourceLabel = 'Supervisor A';
+    expect(parseMstpConfig(config).input.schedulers[0].externalSourceLabel).toBe('Supervisor A');
+    config.input.schedulers[0].externalSourceLabel = '';
+    expect(parseMstpConfig(config).input.schedulers[0].externalSourceLabel).toBe('');
   });
   it('can choose another detected network without mixing its stations into the first trunk', () => {
     const { config, evidence } = infer(capture(), { network: 20 });

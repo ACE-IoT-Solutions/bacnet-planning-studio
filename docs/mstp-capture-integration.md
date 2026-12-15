@@ -66,6 +66,14 @@ group disables its members. Expand a group to edit individual schedules or choos
 schedules by heuristic** under their capture baseline. Group membership persists
 in saved JSON/browser drafts and PDF reports use group summaries.
 
+External client identities are retained on each detailed schedule, including
+when schedules share a heuristic group. In the flow diagram, choose **Source
+detail → Individual external sources** to show those clients separately feeding
+their ingress router's shared queue. Identities persist in JSON/browser drafts;
+older saved imports recover them from capture evidence when available. Unknown
+clients remain grouped by router. Source detail does not alter simulation queues,
+traffic totals, or the independent destination-detail selection.
+
 Choose **Detailed property groups** during import, or pass `--detailed` to the
 batch helper, to create the original per-property controls instead. One-off
 inclusion and mean/median interval choices remain independent of grouping.

@@ -162,6 +162,7 @@ export function inferMstpCapture(decoded: DecodedCapture, filename: string, sha2
     const destination = g.service === 'who-is' ? 'Global broadcast' : address(f.logicalDestination, f.destination);
     const name = `${MSTP_SERVICES[g.service].label} ${address(f.logicalSource, f.source)} → ${destination} #${schedulers.length + 1}`;
     const scheduler = createMstpScheduler(schedulers.length, g.sourceId, g.service);
+    if (g.sourceExternal) scheduler.externalSourceLabel = address(f.logicalSource, f.source);
     const responseBytes = responses.length ? Math.ceil(mean(responses)) : MSTP_SERVICES[g.service].responseBytes;
     const interval = intervals.length ? Math.min(86400, Math.max(.01, options.intervalStatistic === 'mean' ? mean(intervals) : median(intervals))) : Math.min(86400, Math.max(1, duration));
     Object.assign(scheduler, { name, targetMac: g.targetMac, targetMode: g.service === 'who-is' ? 'all' : g.targetExternal ? 'external' : 'single',

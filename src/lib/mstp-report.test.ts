@@ -93,6 +93,51 @@ describe('MS/TP configuration and report', () => {
     for (const page of pdf.internal.pages.slice(1)) expect(String(page)).toContain('0.1 0.11 0.15 rg');
     await expect(createMstpPdf(parseMstpConfig(fixture()), { ...chart, dataUrl: null })).rejects.toThrow('Render the current');
   });
+  it('splits external clients independently of node detail while retaining shared queues and exact totals', () => {
+    const raw = fixture();
+    const clientA = '192.0.2.2:47808', clientB = '192.0.2.3:47808';
+    raw.input.queueDepth = 100; raw.input.timeoutMs = 3000;
+    raw.input.devices[1].kind = 'router'; raw.input.devices[1].role = 'poller';
+    raw.input.schedulers[0] = { ...raw.input.schedulers[0], externalSourceLabel: clientA };
+    raw.input.schedulers[2] = { ...raw.input.schedulers[2], sourceEndpoint: 'external', externalSourceLabel: clientA };
+    raw.input.schedulers.push(
+      { ...createMstpScheduler(11,0), sourceEndpoint: 'external', externalSourceLabel: clientB },
+      { ...createMstpScheduler(12,1), sourceEndpoint: 'external', externalSourceLabel: clientA, targetMode: 'single', targetMac: 2 },
+      { ...createMstpScheduler(13,0), sourceEndpoint: 'external' }
+    );
+    const input = parseMstpConfig(raw).input, result = calculateMstpThroughput(input);
+    if (!result.valid) throw new Error(result.errors.join(' '));
+    expect(result.queue.discovery.offered).toBeGreaterThan(0);
+    for (const allNodes of [false, true]) for (const scope of ['scheduled', 'discovery', 'all'] as const) {
+      const grouped = mstpFlowGraph(result.queue, input, scope, allNodes);
+      const detailed = mstpFlowGraph(result.queue, input, scope, allNodes, 'external');
+      expect(detailed.total).toBe(grouped.total);
+      expect(detailed.nodes.filter(n => n.stage > 0).map(n => ({ id: n.id, count: n.count }))).toEqual(grouped.nodes.filter(n => n.stage > 0).map(n => ({ id: n.id, count: n.count })));
+      expect(detailed.links.filter(l => !l.source.startsWith('external-'))).toHaveLength(grouped.links.filter(l => !l.source.startsWith('external-')).length);
+      for (const n of detailed.nodes) {
+        const incoming = detailed.links.filter(l => l.target === n.id).reduce((sum,l) => sum + l.count,0);
+        const outgoing = detailed.links.filter(l => l.source === n.id).reduce((sum,l) => sum + l.count,0);
+        if (n.stage > 0) expect(incoming).toBe(n.count);
+        if (n.stage < 3) expect(outgoing).toBe(n.count);
+      }
+      if (scope === 'discovery') expect(detailed.nodes.some(n => n.id.startsWith('external-'))).toBe(false);
+      else {
+        const a = detailed.nodes.find(n => n.stage === 0 && n.label === clientA)!;
+        expect(a).toBeDefined();
+        expect(detailed.nodes.filter(n => n.label === clientA)).toHaveLength(1);
+        expect(detailed.links.filter(l => l.source === a.id).map(l => l.target).sort()).toEqual(['queue-0','queue-1']);
+        expect(detailed.nodes.some(n => n.label === clientB)).toBe(true);
+        expect(detailed.nodes.some(n => n.id === 'external-unknown-0')).toBe(true);
+      }
+    }
+  });
+  it('records external-source granularity and client identity in PDF exports', async () => {
+    const config = parseMstpConfig(fixture()); config.input.schedulers[0].externalSourceLabel = '192.0.2.2:47808';
+    const pdf = await createMstpPdf(config, { ...chart, sourceDetail: 'external' });
+    const content = pdf.internal.pages.join('\n');
+    expect(content).toContain('External request sources');
+    expect(content).toContain('External client: 192.0.2.2:47808');
+  });
   it('keeps queue-outcome ribbons above destination nodes and labels in both detail views', () => {
     const input = parseMstpConfig(fixture()).input;
     const result = calculateMstpThroughput(input);

@@ -2,6 +2,7 @@ import type { simulateMstpQueue } from './mstp-queue';
 import type { MstpThroughputInput } from './mstp-throughput';
 export type MstpQueue = ReturnType<typeof simulateMstpQueue>;
 export type FlowScope = 'scheduled' | 'discovery' | 'all';
+export type FlowSourceDetail = 'grouped' | 'external';
 export function mstpFlow(queue: MstpQueue, scope: FlowScope = 'scheduled') {
   const a = queue.scheduled, b = queue.discovery;
   const counts = scope === 'all' ? { offered: a.offered + b.offered, completed: a.completed + b.completed,
@@ -20,7 +21,7 @@ export function mstpFlow(queue: MstpQueue, scope: FlowScope = 'scheduled') {
 export interface FlowNode { id: string; label: string; stage: number; count: number; tone: string; x: number; y: number; height: number }
 export interface FlowLink { source: string; target: string; count: number; tone: string; sy: number; ty: number; height: number; sx: number; tx: number; path: string }
 /** Aggregate actual request outcomes into an acyclic source -> queue -> dispatch -> outcome graph. */
-export function mstpFlowGraph(queue: MstpQueue, input: MstpThroughputInput, scope: FlowScope, allNodes = false) {
+export function mstpFlowGraph(queue: MstpQueue, input: MstpThroughputInput, scope: FlowScope, allNodes = false, sourceDetail: FlowSourceDetail = 'grouped') {
   const nodeMap = new Map<string, Omit<FlowNode, 'x' | 'y' | 'height'>>();
   const edgeMap = new Map<string, { source: string; target: string; count: number; tone: string }>();
   function node(id: string, label: string, stage: number, tone = 'neutral') {
@@ -44,8 +45,12 @@ export function mstpFlowGraph(queue: MstpQueue, input: MstpThroughputInput, scop
     const scheduler = input.schedulers?.find(s => String(s.id) === t.schedulerId);
     const externalSource = scheduler?.sourceEndpoint === 'external' && t.service !== 'i-am';
     const group = allNodes || device.kind === 'router' ? String(device.id) : 'devices';
-    const origin = node(externalSource ? `external-${device.id}` : `local-${group}`,
-      externalSource ? `External via ${device.name}` : allNodes || device.kind === 'router' ? `Local: ${device.name}` : 'Local devices', 0);
+    const identity = scheduler?.externalSourceLabel?.trim();
+    const individualExternal = externalSource && sourceDetail === 'external';
+    const externalKey = individualExternal ? identity ? `external-source-${JSON.stringify(identity)}` : `external-unknown-${device.id}` : `external-${device.id}`;
+    const externalLabel = individualExternal ? identity || `Unknown external via ${device.name}` : `External via ${device.name}`;
+    const origin = node(externalSource ? externalKey : `local-${group}`,
+      externalSource ? externalLabel : allNodes || device.kind === 'router' ? `Local: ${device.name}` : 'Local devices', 0);
     const queued = node(`queue-${group}`, allNodes || device.kind === 'router' ? `${device.name} queue` : 'Device queues', 1);
     edge(origin, queued, t.offered);
     const rejected = node('rejected', 'Queue full: rejected', 3, 'bad');
@@ -66,11 +71,12 @@ export function mstpFlowGraph(queue: MstpQueue, input: MstpThroughputInput, scop
     }
   }
   const edges = [...edgeMap.values()];
-  for (const n of nodeMap.values()) {
-    const incoming = edges.filter(e => e.target === n.id).reduce((s, e) => s + e.count, 0);
-    const outgoing = edges.filter(e => e.source === n.id).reduce((s, e) => s + e.count, 0);
-    n.count = Math.max(incoming, outgoing);
+  const incomingCounts = new Map<string, number>(), outgoingCounts = new Map<string, number>();
+  for (const e of edges) {
+    incomingCounts.set(e.target, (incomingCounts.get(e.target) ?? 0) + e.count);
+    outgoingCounts.set(e.source, (outgoingCounts.get(e.source) ?? 0) + e.count);
   }
+  for (const n of nodeMap.values()) n.count = Math.max(incomingCounts.get(n.id) ?? 0, outgoingCounts.get(n.id) ?? 0);
   const total = [...nodeMap.values()].filter(n => n.stage === 0).reduce((s, n) => s + n.count, 0);
   const scale = total ? 270 / total : 0;
   const nodes: FlowNode[] = [];
@@ -90,10 +96,11 @@ export function mstpFlowGraph(queue: MstpQueue, input: MstpThroughputInput, scop
   layout(0, 70);
   layout(1, 70);
   const bypassBottom = layout(3, 70, id => queueOutcomes.has(id));
+  const queueNodes = new Map(nodes.filter(n => n.stage === 1).map(n => [n.id, n]));
   const queueOffsets = new Map<string, number>();
   let bypassSourceBottom = 70;
   for (const edge of edges) {
-    const source = nodes.find(n => n.id === edge.source && n.stage === 1);
+    const source = queueNodes.get(edge.source);
     if (!source) continue;
     const offset = queueOffsets.get(source.id) ?? 0;
     const end = offset + edge.count * scale;
@@ -108,10 +115,11 @@ export function mstpFlowGraph(queue: MstpQueue, input: MstpThroughputInput, scop
   const dispatchTop = bypassBottom > 70 ? Math.max(bypassSourceBottom, bypassBottom) + 24 : 70;
   layout(2, dispatchTop);
   layout(3, dispatchTop, id => !queueOutcomes.has(id));
+  const nodeById = new Map(nodes.map(n => [n.id, n]));
   const usedOut = new Map<string, number>();
   const incoming = new Map<string, FlowLink[]>();
   const links: FlowLink[] = edges.map(e => {
-    const source = nodes.find(n => n.id === e.source)!, target = nodes.find(n => n.id === e.target)!;
+    const source = nodeById.get(e.source)!, target = nodeById.get(e.target)!;
     const h = e.count * scale;
     const sy = source.y + (source.height - source.count * scale) / 2 + (usedOut.get(source.id) ?? 0);
     usedOut.set(source.id, (usedOut.get(source.id) ?? 0) + h);

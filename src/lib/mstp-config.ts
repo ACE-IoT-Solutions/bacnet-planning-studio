@@ -107,6 +107,7 @@ export function parseMstpConfig(raw: unknown, options: { draft?: boolean } = {})
       whoIsReplyMacs: s.whoIsReplyMacs === undefined ? undefined : (() => { if (!Array.isArray(s.whoIsReplyMacs) || s.whoIsReplyMacs.length > 1000) throw new Error('Invalid discovery responder list.'); return s.whoIsReplyMacs.map(number); })(),
       replyMode: choice(s.replyMode ?? 'immediate', ['immediate', 'postponed'] as const),
       sourceEndpoint: choice(s.sourceEndpoint ?? 'local', ['local', 'external'] as const),
+      externalSourceLabel: s.externalSourceLabel === undefined ? undefined : text(s.externalSourceLabel),
       service: choice(s.service, ['read-property', 'read-property-multiple', 'write-property', 'who-is'] as const),
       targetMode: choice(s.targetMode, ['single', 'all', 'external'] as const), targetMac: number(s.targetMac),
       intervalSeconds: number(s.intervalSeconds), startSeconds: number(s.startSeconds), runs: s.runs === null ? null : number(s.runs),
@@ -121,8 +122,16 @@ export function parseMstpConfig(raw: unknown, options: { draft?: boolean } = {})
     npduBytes: number(source.npduBytes), replyDelayMs: number(source.replyDelayMs), tokenUseDelayMs: number(source.tokenUseDelayMs),
     usageTimeoutMs: number(source.usageTimeoutMs), durationSeconds: number(source.durationSeconds), queueDepth: number(source.queueDepth ?? 100),
     timeoutMs: number(source.timeoutMs ?? 3000), timeoutScope: choice(source.timeoutScope ?? 'transaction', ['transaction', 'reply'] as const), devices, schedulers };
+  const capture = parseCaptureEvidence(file.capture);
+  // Older capture imports kept client identity only in their evidence. Recover
+  // it without asking users to ingest again; explicit edits (including blank) win.
+  const capturedSources = new Map(capture?.workloads.map(w => [w.id, w.source]));
+  for (const s of schedulers) {
+    const captured = capturedSources.get(s.id);
+    if (s.sourceEndpoint === 'external' && s.externalSourceLabel === undefined && captured && !/^MAC \d+$/.test(captured)) s.externalSourceLabel = captured;
+  }
   if (!options.draft) { const result = calculateMstpThroughput(input); if (!result.valid) throw new Error(result.errors.join(' ')); }
-  return { format: 'bacnet-studio-mstp', version: 2, title: text(file.title, 160), capture: parseCaptureEvidence(file.capture), input };
+  return { format: 'bacnet-studio-mstp', version: 2, title: text(file.title, 160), capture, input };
 }
 export function mstpFilename(title: string) {
   return title.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase().slice(0, 80) || 'mstp-simulation';
