@@ -13,6 +13,32 @@ function infer(frames: CaptureFrame[], changes: Partial<CaptureOptions> = {}) {
 }
 
 describe('capture workload inference', () => {
+  it('does not infer token visits, PFM wraps or retries across skipped records', () => {
+    const { evidence } = infer([
+      frame(0, { type: 1, source: 1, destination: 127, captureEpoch: 0 }),
+      frame(.1, { destination: 2, captureEpoch: 0 }),
+      { ...request(1, 1), source: 2, destination: 1, captureEpoch: 0 },
+      frame(3, { type: 1, source: 1, destination: 0, captureEpoch: 1 }),
+      { ...request(4, 1), source: 2, destination: 1, captureEpoch: 1 },
+      { ...reply(4.1, 1), source: 1, destination: 2, captureEpoch: 1 },
+    ]);
+    expect(evidence.nodes.find(n => n.mac === 2)?.maxInfoFramesLowerBound).toBe(1);
+    expect(evidence.nodes.find(n => n.mac === 1)?.maxMasterWrap).toBeNull();
+    expect(evidence.requests).toBe(2); expect(evidence.retries).toBe(0);
+  });
+  it('retains recovery diagnostics in saved capture evidence without changing usable workloads', () => {
+    const frames = [frame(0, {}), request(1, 1), reply(1.1, 1), request(3, 2), reply(3.1, 2)];
+    const baseline = infer(frames);
+    const recovered = inferMstpCapture({ decoder: 'ot-pcap-processor', version: '0.4.1', totalPackets: 7,
+      invalidPackets: 0, unsupportedPackets: 2, skippedPackets: 2,
+      skipReasons: { 'truncated capture record': 1, 'invalid capture record': 1 }, captureStoppedEarly: true,
+      interfaces: [{ id: 0, linkType: 165 }], frames }, 'test.pcap', 'a'.repeat(64), options);
+    expect(recovered.config.input).toEqual(baseline.config.input);
+    expect(recovered.evidence.warnings).toContainEqual(expect.stringContaining('skipped 2 damaged packet'));
+    expect(recovered.evidence.warnings).toContainEqual(expect.stringContaining('1 truncated capture record'));
+    expect(recovered.evidence.warnings).toContainEqual(expect.stringContaining('number of remaining packets is unknown'));
+    expect(parseMstpConfig(JSON.parse(JSON.stringify(recovered.config))).capture).toEqual(recovered.evidence);
+  });
   it('separates property batches, deduplicates unresolved retries and matches response sizes', () => {
     const { config, evidence } = infer([frame(0, {}), request(1, 1), request(1.2, 1), reply(1.3, 1), request(3, 2), reply(3.1, 2), request(4, 3, 'AI 2 PV'), reply(4.1, 3), frame(10, { source: 2, destination: 1 })]);
     expect(evidence.retries).toBe(1); expect(config.input.schedulers).toHaveLength(2);

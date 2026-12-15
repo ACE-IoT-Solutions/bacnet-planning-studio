@@ -7,6 +7,7 @@
     <p v-if="busy || notice" role="status">{{ busy ? 'Reading capture locally…' : notice }}</p>
     <p v-if="!decoded && !busy && !error" class="nmap-import-empty">Choose a packet capture to preview its trunk and workloads.</p>
     <p v-if="error || inferred?.error" role="alert" class="capture-error">{{ error || inferred?.error }}</p>
+    <ul v-if="decoded && !preview && recoveryWarnings.length"><li v-for="warning in recoveryWarnings" :key="warning">{{ warning }}</li></ul>
     <div v-if="decoded" class="capture-fields">
       <label v-if="ipInterfaces.length">Capture perspective<select v-model="options.perspective" aria-label="Capture perspective"><option v-if="nativeInterfaces.length" value="mstp">MS/TP trunk</option><option value="ip">Router IP interface</option></select></label>
       <label>Capture interface<select v-model.number="options.interfaceId" aria-label="Capture interface"><option v-for="i in interfaces" :key="i.id" :value="i.id">Interface {{ i.id }} · {{ i.count.toLocaleString() }}</option></select></label>
@@ -28,7 +29,7 @@
       <p v-if="preview.evidence.perspective === 'ip'" class="capture-summary">IP-side external traffic · network {{ preview.evidence.network }} via {{ preview.evidence.routerEndpoint }}. Local trunk traffic and token timing are not visible.</p>
       <p class="capture-summary">{{ preview.evidence.durationSeconds.toFixed(2) }} seconds · {{ preview.config.input.devices.length }} devices · {{ groups.length }} workload groups ({{ preview.config.input.schedulers.length }} detailed schedules) · {{ preview.evidence.requests }} original requests · {{ preview.evidence.retries }} retries · {{ preview.evidence.postponedFrames }} Reply Postponed frames</p>
       <ul><li v-for="warning in preview.evidence.warnings" :key="warning">{{ warning }}</li></ul>
-      <p>{{ preview.evidence.invalidPackets }} invalid/truncated frames excluded · {{ preview.evidence.unsupportedPackets }} packets outside supported BACnet traffic excluded · {{ preview.evidence.timestampMissing }} frames without timestamps · {{ preview.evidence.unmatchedReplies }} unmatched responses.</p>
+      <p>{{ preview.evidence.invalidPackets }} invalid MS/TP frames excluded · {{ preview.evidence.unsupportedPackets }} other unsupported or damaged packets excluded · {{ preview.evidence.timestampMissing }} frames without timestamps · {{ preview.evidence.unmatchedReplies }} unmatched responses.</p>
       <details><summary>Node settings and evidence</summary><div class="capture-table"><table><thead><tr><th>MAC</th><th>Identity</th><th>Token seen</th><th>Router</th><th>{{ options.perspective === 'ip' ? 'Info Frames (assumed)' : 'Info Frames ≥' }}</th><th>Max Master evidence</th></tr></thead><tbody><tr v-for="n in preview.evidence.nodes" :key="n.mac"><td>{{ n.mac }}</td><td>{{ n.instance === null ? 'Unknown' : `Instance ${n.instance} · vendor ${n.vendorId}` }}</td><td>{{ n.tokenSeen ? 'Yes' : 'Not observed' }}</td><td>{{ n.router ? 'Routed NPCI seen' : 'Not observed' }}</td><td>{{ n.maxInfoFramesLowerBound }}</td><td>{{ options.perspective === 'ip' ? 'Not visible; assumed 127' : n.maxMasterWrap === null ? `≥ ${n.maxMasterLowerBound}; configured 127` : `${n.maxMasterWrap} wrap observed` }}</td></tr></tbody></table></div></details>
       <div v-if="options.grouping === 'aggressive'" class="capture-table"><table><thead><tr><th>Workload group</th><th>Schedules</th><th>Captured requests</th><th>Planned requests/sec</th><th>APDU sizes req / reply</th></tr></thead><tbody><tr v-for="group in groups" :key="group.key"><td>{{ group.name }}</td><td>{{ group.members.length }}</td><td>{{ groupRequests(group) }}</td><td>{{ groupSummary(group).requestsPerSecond.toFixed(2) }}</td><td>{{ groupSummary(group).requestBytes }} / {{ groupSummary(group).responseBytes }} bytes</td></tr></tbody></table></div>
       <details :open="options.grouping === 'detailed'"><summary>Detailed capture patterns ({{ preview.evidence.workloads.length }})</summary><p>Distinct source, destination, service and property-reference sets stay separate. Request/response sizes include APDU headers. Timing is measured between captured requests.</p>
@@ -44,13 +45,14 @@
 import { computed, ref, reactive, watch, onBeforeUnmount } from 'vue';
 import AppButton from './AppButton.vue';
 import { inferIpMstpCapture, ipCaptureNetworks } from '../lib/mstp-ip-capture';
-import { inferMstpCapture, type DecodedCapture, type CaptureOptions } from '../lib/mstp-capture';
+import { captureRecoveryWarnings, inferMstpCapture, type DecodedCapture, type CaptureOptions } from '../lib/mstp-capture';
 import { mstpWorkloadGroups, mstpWorkloadSummary, type MstpWorkloadGroup } from '../lib/mstp-workload-groups';
 import { parseMstpConfig, type MstpConfig } from '../lib/mstp-config';
 import { calculateMstpThroughput } from '../lib/mstp-throughput';
 const emit = defineEmits<{ apply: [config: MstpConfig] }>();
 const dialog = ref<HTMLDialogElement | null>(null), decoded = ref<DecodedCapture | null>(null);
 const busy = ref(false), error = ref(''), notice = ref(''), filename = ref(''), sha256 = ref(''), limit = ref(100);
+const recoveryWarnings = computed(() => decoded.value ? captureRecoveryWarnings(decoded.value) : []);
 const options = reactive<CaptureOptions>({ interfaceId: 0, baudRate: 38400, intervalStatistic: 'mean', includeSingletons: true, repeat: true, grouping: 'aggressive', perspective: 'mstp', network: null, routerEndpoint: null, routerMac: 0, includeGlobalBroadcasts: true });
 const manualNetwork = ref(false);
 let worker: Worker | null = null, generation = 0;

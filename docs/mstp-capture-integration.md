@@ -6,17 +6,26 @@ an inferred configuration before replacing the current simulation. Reset,
 autosave, JSON save/restore and PDF reports retain their usual behavior.
 
 Both capture perspectives use the public link-observation API from **ot-pcap-processor
-0.4.0**, including CRC validation, NPDU/APDU classification and property-reference
+0.4.1**, including CRC validation, NPDU/APDU classification and property-reference
 decoding. It accepts up to 64 MiB / 500,000 packets, and selects one observed bus
 at a time. PCAPNG sections/interfaces remain separate. Unsupported link types,
 invalid frames, timestamp-less frames and unsupported requests are reported.
 
-Truncated packet payloads within complete capture records do not abort import:
-invalid MS/TP frames are counted as invalid, and undecodable IP packets are
-counted as unsupported. Later records are still processed. An incomplete PCAP
-record or PCAPNG block (for example, a file cut off during recording or copying)
-currently fails in the upstream capture reader; the importer does not guess
-record boundaries or silently treat that file as complete.
+Damaged or snapshot-truncated packets are skipped at trustworthy record
+boundaries. A truncated final record preserves preceding usable traffic.
+The preview reports the skipped-record total and reason breakdown; these
+recovery diagnostics can overlap the invalid/unsupported packet counts.
+They remain in capture-baseline warnings in browser drafts, saved JSON and PDF
+reports. If a corrupt length prevents finding the next record boundary,
+processing stops with the preceding results and an explicit warning that the
+remaining packet count is unknown. Devices, workload rates and response pairing
+can therefore be incomplete. Invalid file headers, invalid section/interface
+metadata, real input I/O errors and callback errors still fail the import.
+The IP metadata pass follows the same trustworthy boundaries and enriches only
+observations accepted by the processor. No arbitrary byte scanning is used to
+guess where a record starts. Skipped records break token-visit, PFM-wrap and
+pending-exchange tracking, so missing traffic cannot imply a complete token
+visit, a confirmed Max Master wrap or a retry relationship across the gap.
 
 ## IP-side router captures
 
@@ -156,7 +165,7 @@ npm run capture:build
 cargo test --locked --manifest-path tools/capture-wasm/Cargo.toml
 ```
 
-The exact 0.4.0 release archive is retained in `tools/capture-wasm/vendor/`, with
+The exact 0.4.1 release archive is retained in `tools/capture-wasm/vendor/`, with
 SHA-256 checked before extraction. `scripts/build-capture-decoder.mjs` extracts only
 library sources/license to an ignored build directory. Since the release manifest
 also couples native CLI/networking dependencies to the library, the script uses

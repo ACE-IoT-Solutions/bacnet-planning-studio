@@ -3,15 +3,12 @@
 use bacnet_bip_codec::{Bvll, decode as decode_bvll};
 use etherparse::{SlicedPacket, TransportSlice};
 use pcap_file::{
-    DataLink,
-    pcap::PcapReader,
-    pcapng::{Block, PcapNgReader},
+    DataLink, Endianness,
+    pcap::PcapParser,
+    pcapng::{Block, PcapNgParser},
 };
 use serde_json::{Value, json};
-use std::{
-    collections::BTreeMap,
-    io::{self, Cursor},
-};
+use std::{collections::BTreeMap, io};
 
 pub fn enrich_capture(
     bytes: &[u8],
@@ -20,7 +17,7 @@ pub fn enrich_capture(
     let mut frames = Vec::new();
     let mut interfaces = Vec::new();
     let mut ids = BTreeMap::new();
-    let mut packet_index = 0;
+    let packet_index = std::cell::Cell::new(0_u64);
     if observations.is_empty() {
         return Ok((frames, interfaces));
     }
@@ -29,8 +26,8 @@ pub fn enrich_capture(
                       interface: u32,
                       data: &[u8]|
      -> io::Result<()> {
-        packet_index += 1;
-        let Some(mut f) = observations.remove(&packet_index) else {
+        packet_index.set(packet_index.get() + 1);
+        let Some(mut f) = observations.remove(&packet_index.get()) else {
             return Ok(());
         };
         let sliced = match link {
@@ -75,50 +72,100 @@ pub fn enrich_capture(
         frames.push(f);
         Ok(())
     };
+    // The upstream analyzer has already validated metadata and decided which
+    // packet indices are usable. Walk only trustworthy container boundaries here;
+    // malformed records must neither abort enrichment nor shift those indices.
     if bytes.starts_with(&[0x0a, 0x0d, 0x0d, 0x0a]) {
-        let mut reader = PcapNgReader::new(Cursor::new(bytes)).map_err(io::Error::other)?;
+        let (mut remaining, mut parser) = PcapNgParser::new(bytes).map_err(io::Error::other)?;
         let mut links = Vec::new();
         let mut section = 0;
-        while let Some(block) = reader.next_block() {
-            match block.map_err(io::Error::other)? {
+        while remaining.len() >= 12 {
+            let endian = if remaining[..4] == [0x0a, 0x0d, 0x0d, 0x0a] {
+                match remaining[8..12] {
+                    [0x1a, 0x2b, 0x3c, 0x4d] => Endianness::Big,
+                    [0x4d, 0x3c, 0x2b, 0x1a] => Endianness::Little,
+                    _ => break,
+                }
+            } else {
+                parser.section().endianness
+            };
+            let length = word(&remaining[4..8], endian) as usize;
+            if length < 12 || length % 4 != 0 || length > remaining.len() {
+                break;
+            }
+            let (record, rest) = remaining.split_at(length);
+            remaining = rest;
+            // Upstream treats oversized records as one skipped packet.
+            if length > 8_000_000 {
+                packet_index.set(packet_index.get() + 1);
+                continue;
+            }
+            let block = match parser.next_block(record) {
+                Ok((_, block)) => block,
+                Err(_) => {
+                    if matches!(word(&record[..4], endian), 2 | 3 | 6) {
+                        packet_index.set(packet_index.get() + 1);
+                    }
+                    continue;
+                }
+            };
+            match block {
                 Block::SectionHeader(_) => {
                     section += 1;
                     links.clear();
                 }
                 Block::InterfaceDescription(d) => links.push(d.linktype),
-                Block::EnhancedPacket(p) => packet(
-                    *links
-                        .get(p.interface_id as usize)
-                        .ok_or_else(|| io::Error::other("Unknown interface"))?,
-                    section,
-                    p.interface_id,
-                    &p.data,
-                )?,
-                Block::Packet(p) => packet(
-                    *links
-                        .get(p.interface_id as usize)
-                        .ok_or_else(|| io::Error::other("Unknown interface"))?,
-                    section,
-                    u32::from(p.interface_id),
-                    &p.data,
-                )?,
-                Block::SimplePacket(p) => packet(
-                    *links
-                        .first()
-                        .ok_or_else(|| io::Error::other("Missing interface"))?,
-                    section,
-                    0,
-                    &p.data,
-                )?,
+                Block::EnhancedPacket(p) => {
+                    if let Some(link) = links.get(p.interface_id as usize) {
+                        packet(*link, section, p.interface_id, &p.data)?;
+                    } else {
+                        packet_index.set(packet_index.get() + 1);
+                    }
+                }
+                Block::Packet(p) => {
+                    if let Some(link) = links.get(p.interface_id as usize) {
+                        packet(*link, section, u32::from(p.interface_id), &p.data)?;
+                    } else {
+                        packet_index.set(packet_index.get() + 1);
+                    }
+                }
+                Block::SimplePacket(p) => {
+                    if let Some(link) = links.first() {
+                        packet(*link, section, 0, &p.data)?;
+                    } else {
+                        packet_index.set(packet_index.get() + 1);
+                    }
+                }
                 _ => {}
             }
         }
     } else {
-        let mut reader = PcapReader::new(Cursor::new(bytes)).map_err(io::Error::other)?;
-        let link = reader.header().datalink;
-        while let Some(p) = reader.next_packet() {
-            packet(link, 0, 0, &p.map_err(io::Error::other)?.data)?;
+        let (mut remaining, parser) = PcapParser::new(bytes).map_err(io::Error::other)?;
+        let header = parser.header();
+        while remaining.len() >= 16 {
+            let length = 16_u64 + u64::from(word(&remaining[8..12], header.endianness));
+            if length > remaining.len() as u64 {
+                break;
+            }
+            let (record, rest) = remaining.split_at(length as usize);
+            remaining = rest;
+            if length > 8_000_000 {
+                packet_index.set(packet_index.get() + 1);
+                continue;
+            }
+            match parser.next_packet(record) {
+                Ok((_, p)) => packet(header.datalink, 0, 0, &p.data)?,
+                Err(_) => packet_index.set(packet_index.get() + 1),
+            }
         }
     }
     Ok((frames, interfaces))
+}
+
+fn word(bytes: &[u8], endian: Endianness) -> u32 {
+    let b = bytes.try_into().unwrap();
+    match endian {
+        Endianness::Big => u32::from_be_bytes(b),
+        Endianness::Little => u32::from_le_bytes(b),
+    }
 }

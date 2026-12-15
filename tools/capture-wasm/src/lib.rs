@@ -107,6 +107,7 @@ pub fn decode(bytes: &[u8]) -> io::Result<Value> {
             CaptureObservation::InvalidMstp(f) => { let next = buses.len(); buses.entry(f.bus).or_insert(next); invalid += 1; return Ok(()); },
             CaptureObservation::BacnetIp(b) => {
                 let mut f = observation_metadata(&b);
+                f["captureEpoch"] = json!(state.skipped_frames);
                 f["time"] = json!(b.timestamp.map(|t|t.as_secs_f64()));
                 f["sourceAddress"] = ip_address(&b.source);
                 f["destinationAddress"] = ip_address(&b.destination);
@@ -119,6 +120,7 @@ pub fn decode(bytes: &[u8]) -> io::Result<Value> {
         };
         let next = buses.len(); let interface = *buses.entry(frame.bus).or_insert(next);
         let mut f = json!({"time":frame.timestamp.map(|t|t.as_secs_f64()),"interface":interface,"type":frame.frame_type.to_raw(),"source":frame.source,"destination":frame.destination,"length":frame.wire_data_length});
+        f["captureEpoch"] = json!(state.skipped_frames);
         if let Some(b) = frame.bacnet {
             if let Some(a) = address(&b.source) { f["logicalSource"] = a; }
             if let Some(a) = address(&b.destination) { f["logicalDestination"] = a; }
@@ -137,7 +139,7 @@ pub fn decode(bytes: &[u8]) -> io::Result<Value> {
     let interfaces = buses.into_iter().map(|(bus,id)|json!({"id":id,"linkType":165,"section":bus.section,"interface":bus.interface})).collect::<Vec<_>>();
     let (ip_frames, ip_interfaces) = ip_capture::enrich_capture(bytes, ip_observations)?;
     Ok(
-        json!({"ipFrames":ip_frames,"ipInterfaces":ip_interfaces,"decoder":"ot-pcap-processor","version":"0.4.0","totalPackets":analyzer.total_packets,"invalidPackets":invalid,"unsupportedPackets":analyzer.total_packets - frames.len() as u64 - ip_frames.len() as u64 - invalid,"interfaces":interfaces,"frames":frames}),
+        json!({"ipFrames":ip_frames,"ipInterfaces":ip_interfaces,"decoder":"ot-pcap-processor","version":"0.4.1","totalPackets":analyzer.total_packets,"skippedPackets":analyzer.skipped_frames,"skipReasons":analyzer.skipped_frame_reasons.iter().map(|(reason,count)|(reason.to_string(),json!(count))).collect::<serde_json::Map<String,Value>>(),"captureStoppedEarly":analyzer.capture_stopped_early,"invalidPackets":invalid,"unsupportedPackets":analyzer.total_packets - frames.len() as u64 - ip_frames.len() as u64 - invalid,"interfaces":interfaces,"frames":frames}),
     )
 }
 

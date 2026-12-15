@@ -10,10 +10,10 @@ function pcap(packet) {
   view.setUint32(24, 7, true); view.setUint32(32, packet.length, true); view.setUint32(36, packet.length, true); b.set(packet, 40); return b;
 }
 describe('published processor WASM boundary', () => {
-  it('uses 0.4.0 and distinguishes a valid token from corrupt bytes', () => {
+  it('uses 0.4.1 and distinguishes a valid token from corrupt bytes', () => {
     const token = [0x55,0xff,0,47,46,0,0,0xbb];
     const decoded = JSON.parse(decode_mstp_capture(pcap(token)));
-    expect(decoded.version).toBe('0.4.0'); expect(decoded.frames).toHaveLength(1);
+    expect(decoded.version).toBe('0.4.1'); expect(decoded.frames).toHaveLength(1);
     expect(decoded.frames[0]).toMatchObject({ type: 0, source: 46, destination: 47, time: 7 });
     token[7] ^= 1;
     const corrupt = JSON.parse(decode_mstp_capture(pcap(token)));
@@ -41,13 +41,60 @@ describe('published processor WASM boundary', () => {
     bytes.set(short); bytes.set(good.subarray(24), short.length);
     const decoded = JSON.parse(decode_mstp_capture(bytes));
     expect(decoded.totalPackets).toBe(2);
-    expect(decoded.invalidPackets).toBe(1);
+    expect(decoded.skippedPackets).toBe(1);
+    expect(decoded.skipReasons).toEqual({ 'truncated captured packet': 1 });
     expect(decoded.frames).toHaveLength(1);
+    expect(decoded.frames[0].captureEpoch).toBe(1);
   });
-  it('distinguishes incomplete container records from a truncated packet payload', () => {
+  it('retains preceding packets and reports a truncated final record for PCAP and PCAPNG', () => {
     for (const bytes of [makeIpTrunkCapture(), makeIpTrunkPcapng()]) {
-      expect(() => decode_mstp_capture(bytes.subarray(0, bytes.length - 5))).toThrow();
+      const decoded = JSON.parse(decode_mstp_capture(bytes.subarray(0, bytes.length - 5)));
+      expect(decoded.ipFrames).toHaveLength(11);
+      expect(decoded.totalPackets).toBe(12);
+      expect(decoded.skippedPackets).toBe(1);
+      expect(decoded.skipReasons).toEqual({ 'truncated capture record': 1 });
+      expect(decoded.captureStoppedEarly).toBe(false);
     }
+  });
+  it('continues past a malformed PCAP record without shifting later packet metadata', () => {
+    const original = makeIpTrunkCapture(), baseline = JSON.parse(decode_mstp_capture(original));
+    const bytes = original.slice(), view = new DataView(bytes.buffer);
+    const offset = 40 + view.getUint32(32, true);
+    view.setUint32(offset + 4, 1_000_000, true); // invalid microsecond timestamp
+    const decoded = JSON.parse(decode_mstp_capture(bytes));
+    expect(decoded.ipFrames).toEqual(baseline.ipFrames.filter((_, i) => i !== 1).map((f, i) => ({ ...f, captureEpoch: i === 0 ? 0 : 1 })));
+    expect(decoded.skippedPackets).toBe(1);
+    expect(decoded.skipReasons).toEqual({ 'invalid capture record': 1 });
+  });
+  it('recovers unknown interfaces and broken packet blocks without losing later PCAPNG sections', () => {
+    const original = makeIpTrunkPcapng(), baseline = JSON.parse(decode_mstp_capture(original));
+    for (const damage of ['interface', 'trailer']) {
+      const bytes = original.slice(), view = new DataView(bytes.buffer);
+      let seen = 0;
+      for (let offset = 0; offset < bytes.length; offset += view.getUint32(offset + 4, true)) {
+        if (view.getUint32(offset, true) !== 6 || ++seen !== 2) continue;
+        if (damage === 'interface') view.setUint32(offset + 8, 99, true);
+        else view.setUint32(offset + view.getUint32(offset + 4, true) - 4, 0, true);
+        break;
+      }
+      const decoded = JSON.parse(decode_mstp_capture(bytes));
+      expect(decoded.ipFrames).toEqual(baseline.ipFrames.filter((_, i) => i !== 1).map((f, i) => ({ ...f, captureEpoch: i === 0 ? 0 : 1 })));
+      expect(decoded.skippedPackets).toBe(1);
+      expect(decoded.skipReasons).toEqual({ [damage === 'interface' ? 'unknown capture interface' : 'invalid capture record']: 1 });
+      expect(decoded.captureStoppedEarly).toBe(false);
+    }
+  });
+  it('retains earlier traffic and flags an untrustworthy PCAPNG boundary', () => {
+    const bytes = makeIpTrunkPcapng(), view = new DataView(bytes.buffer);
+    let seen = 0;
+    for (let offset = 0; offset < bytes.length; offset += view.getUint32(offset + 4, true)) {
+      if (view.getUint32(offset, true) !== 6 || ++seen !== 4) continue;
+      view.setUint32(offset + 4, 10, true); break;
+    }
+    const decoded = JSON.parse(decode_mstp_capture(bytes));
+    expect(decoded.ipFrames).toHaveLength(3);
+    expect(decoded.skippedPackets).toBe(1);
+    expect(decoded.captureStoppedEarly).toBe(true);
   });
   it('decodes Ethernet BACnet/IP routes, frame sizes, identities and network advertisements through the published processor', () => {
     const decoded = JSON.parse(decode_mstp_capture(makeIpTrunkCapture()));

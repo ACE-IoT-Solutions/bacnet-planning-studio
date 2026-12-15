@@ -25,6 +25,14 @@ const options = { interfaceId: 0, baudRate: 38400, intervalStatistic: 'mean' as 
 const infer = (data = capture(), changes = {}) => inferIpMstpCapture(data, 'router.pcap', 'a'.repeat(64), { ...options, ...changes });
 
 describe('IP-side trunk external traffic', () => {
+  it('preserves skipped-record and incomplete-capture warnings through IP projection and save/restore', () => {
+    const decoded = capture();
+    Object.assign(decoded, { version: '0.4.1', skippedPackets: 1, skipReasons: { 'invalid capture record': 1 }, captureStoppedEarly: true });
+    const { config, evidence } = inferIpMstpCapture(decoded, 'router.pcapng', 'a'.repeat(64), options);
+    expect(evidence.warnings).toContainEqual(expect.stringContaining('skipped 1 damaged packet'));
+    expect(evidence.warnings).toContainEqual(expect.stringContaining('number of remaining packets is unknown'));
+    expect(parseMstpConfig(JSON.parse(JSON.stringify(config))).capture).toEqual(evidence);
+  });
   it('offers routed and advertised network numbers, associating each router and observed one-byte MACs', () => {
     const networks = ipCaptureNetworks(capture(),0);
     expect(networks.map(n => n.network)).toEqual([15,20,30]);

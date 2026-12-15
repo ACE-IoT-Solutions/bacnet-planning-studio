@@ -11,11 +11,23 @@ export interface CaptureFrame {
   segmented?: boolean; malformed?: boolean; signature?: string; npduBytes?: number; apduBytes?: number;
   whoIsLow?: number | null; whoIsHigh?: number | null;
   logicalSource?: CaptureAddress; logicalDestination?: CaptureAddress; deviceInstance?: number; vendorId?: number;
+  /** Upstream skipped-record count; a change breaks contiguous capture evidence. */
+  captureEpoch?: number;
 }
 export interface DecodedCapture {
   decoder: string; version: string; totalPackets: number; invalidPackets: number; unsupportedPackets: number;
+  skippedPackets?: number; skipReasons?: Record<string, number>; captureStoppedEarly?: boolean;
   interfaces: { id: number; linkType: number }[]; frames: CaptureFrame[];
   ipInterfaces?: { id: number; linkType: number }[]; ipFrames?: IpCaptureFrame[];
+}
+export function captureRecoveryWarnings(decoded: DecodedCapture): string[] {
+  const warnings: string[] = [];
+  if (decoded.skippedPackets) {
+    const reasons = Object.entries(decoded.skipReasons ?? {}).filter(([, count]) => count > 0).map(([reason, count]) => `${count} ${reason}`).join('; ');
+    warnings.push(`Capture recovery skipped ${decoded.skippedPackets} damaged packet record(s)${reasons ? ` (${reasons})` : ''}. Only usable packets contribute to workloads. These diagnostics may overlap the invalid/unsupported counts.`);
+  }
+  if (decoded.captureStoppedEarly) warnings.push('Capture processing stopped early because the next record boundary could not be trusted. Earlier usable traffic was retained; the number of remaining packets is unknown. Inferred devices and workloads may be incomplete.');
+  return warnings;
 }
 export interface IpCaptureAddress extends CaptureAddress { kind: 'station' | 'local-broadcast' | 'remote-broadcast' | 'global-broadcast' }
 export interface IpCaptureFrame extends Omit<CaptureFrame, 'source' | 'destination' | 'type' | 'length'> {
@@ -70,7 +82,7 @@ export function inferMstpCapture(decoded: DecodedCapture, filename: string, sha2
     if (!n) { n = { mac, instance: null, vendorId: null, tokenSeen: false, router: false, maxInfoFramesLowerBound: 1, maxMasterLowerBound: mac <= 127 ? mac : 0, maxMasterWrap: null }; nodes.set(mac, n); }
     return n;
   };
-  let tokenHolder = -1, tokenFrames = 0;
+  let tokenHolder = -1, tokenFrames = 0, captureEpoch: number | undefined;
   const previousPfm = new Map<number, number>();
   const lastRequest = new Map<string, Exchange>();
   const pending = new Map<string, Exchange>();
@@ -83,6 +95,12 @@ export function inferMstpCapture(decoded: DecodedCapture, filename: string, sha2
     && (!a.logicalDestination || !b.logicalSource || address(a.logicalDestination, 0) === address(b.logicalSource, 0))
     && (!a.logicalSource || !b.logicalDestination || address(a.logicalSource, 0) === address(b.logicalDestination, 0));
   for (const f of selected) {
+    if (f.captureEpoch !== undefined) {
+      if (captureEpoch !== undefined && f.captureEpoch !== captureEpoch) {
+        tokenHolder = -1; tokenFrames = 0; previousPfm.clear(); pending.clear(); lastRequest.clear();
+      }
+      captureEpoch = f.captureEpoch;
+    }
     const n = node(f.source);
     if (!n) continue;
     if (f.type === 0) {
@@ -192,6 +210,7 @@ export function inferMstpCapture(decoded: DecodedCapture, filename: string, sha2
       requestBytes: f.apduBytes!, responseBytes, responseSizeObserved: responses.length > 0 });
   }
   const warnings = [
+    ...captureRecoveryWarnings(decoded),
     'Continuous workloads use the first observed arrival modulo their interval as a phase, so late-capture discovery does not postpone an otherwise repeating workload beyond the simulation sample. The event model samples at most 60 seconds; longer windows project the sampled rate.',
     'Captured transmission frequency is observed served traffic, not application demand before queueing. Generated workloads approximate periodic traffic; they are not a packet replay.',
     'Baud rate, queue depth, application deadline and processing delay are reviewable assumptions. Packet timestamps include wire and token wait; response latency is reference evidence, not processing time.',
