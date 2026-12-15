@@ -4,10 +4,10 @@ import type { MstpTrafficDevice } from './mstp-throughput';
 import { createArc156Settings } from './serial-timing';
 import { groupCaptureSchedule } from './mstp-workload-groups';
 
-export interface CaptureAddress { network: number; mac: string }
+export interface CaptureAddress { network: number | null; mac: string; label?: string }
 export interface CaptureFrame {
   time: number | null; interface: number; type: number; source: number; destination: number; length: number;
-  kind?: 'request' | 'unconfirmed' | 'reply' | 'error' | 'network' | 'other'; service?: number; invoke?: number;
+  kind?: 'request' | 'unconfirmed' | 'reply' | 'error' | 'network' | 'other'; service?: number | null; invoke?: number | null;
   segmented?: boolean; malformed?: boolean; signature?: string; npduBytes?: number; apduBytes?: number;
   whoIsLow?: number | null; whoIsHigh?: number | null;
   logicalSource?: CaptureAddress; logicalDestination?: CaptureAddress; deviceInstance?: number; vendorId?: number;
@@ -15,6 +15,13 @@ export interface CaptureFrame {
 export interface DecodedCapture {
   decoder: string; version: string; totalPackets: number; invalidPackets: number; unsupportedPackets: number;
   interfaces: { id: number; linkType: number }[]; frames: CaptureFrame[];
+  ipInterfaces?: { id: number; linkType: number }[]; ipFrames?: IpCaptureFrame[];
+}
+export interface IpCaptureAddress extends CaptureAddress { kind: 'station' | 'local-broadcast' | 'remote-broadcast' | 'global-broadcast' }
+export interface IpCaptureFrame extends Omit<CaptureFrame, 'source' | 'destination' | 'type' | 'length'> {
+  sourceAddress: IpCaptureAddress; destinationAddress: IpCaptureAddress;
+  outerSource: string; outerDestination: string; originEndpoint: string;
+  broadcastDelivery?: boolean; networkMessageType?: number; announcedNetworks?: number[];
 }
 export interface CaptureWorkload {
   id: number; name: string; signature: string; source: string; destination: string; service: MstpService;
@@ -28,18 +35,19 @@ export interface CaptureNodeEvidence {
   maxInfoFramesLowerBound: number; maxMasterLowerBound: number; maxMasterWrap: number | null;
 }
 export interface CaptureEvidence {
+  perspective?: 'mstp' | 'ip'; network?: number; routerEndpoint?: string; routerMac?: number;
   filename: string; sha256: string; decoder: string; decoderVersion: string; interfaceId: number; durationSeconds: number;
   packets: number; validFrames: number; invalidPackets: number; unsupportedPackets: number; timestampMissing: number;
   requests: number; retries: number; unsupportedRequests: number; unmatchedReplies: number; postponedFrames: number;
   nodes: CaptureNodeEvidence[]; workloads: CaptureWorkload[]; warnings: string[];
 }
-export interface CaptureOptions { interfaceId: number; baudRate: number; intervalStatistic: 'mean' | 'median'; includeSingletons: boolean; repeat: boolean; grouping?: 'aggressive' | 'detailed' }
+export interface CaptureOptions { interfaceId: number; baudRate: number; intervalStatistic: 'mean' | 'median'; includeSingletons: boolean; repeat: boolean; grouping?: 'aggressive' | 'detailed'; perspective?: 'mstp' | 'ip'; network?: number | null; routerEndpoint?: string | null; routerMac?: number; includeGlobalBroadcasts?: boolean }
 const mean = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / xs.length;
 const median = (xs: number[]) => { const sorted = [...xs].sort((a, b) => a - b); const n = sorted.length; return (sorted[(n - 1) >> 1] + sorted[n >> 1]) / 2; };
 const serviceOf = (f: CaptureFrame): MstpService | undefined => f.kind === 'request'
   ? ({ 12: 'read-property', 14: 'read-property-multiple', 15: 'write-property' } as const)[f.service as 12 | 14 | 15]
   : f.kind === 'unconfirmed' && f.service === 8 ? 'who-is' : undefined;
-const address = (a: CaptureAddress | undefined, mac: number) => a ? `${a.network}:${a.mac || 'broadcast'}` : `MAC ${mac}`;
+const address = (a: CaptureAddress | undefined, mac: number) => a ? a.label ?? `${a.network}:${a.mac || 'broadcast'}` : `MAC ${mac}`;
 function routed(a: CaptureAddress | undefined) { return Boolean(a && a.network !== 65535 && a.mac); }
 interface Exchange { frame: CaptureFrame; time: number; reply?: CaptureFrame; postponed: boolean; retries: number }
 interface Group { service: MstpService; sourceId: number; targetMac: number; sourceExternal: boolean; targetExternal: boolean; exchanges: Exchange[]; signature: string; postponed: boolean }
@@ -71,7 +79,7 @@ export function inferMstpCapture(decoded: DecodedCapture, filename: string, sha2
   // Logical endpoints are checked when present on both sides; absence on a local
   // NPDU is expected. Never pair responses solely by invoke ID across devices.
   const reverseMatch = (a: CaptureFrame, b: CaptureFrame) => a.source === b.destination && a.destination === b.source
-    && a.invoke === b.invoke && (b.service === undefined || a.service === b.service)
+    && a.invoke === b.invoke && (b.service == null || a.service === b.service)
     && (!a.logicalDestination || !b.logicalSource || address(a.logicalDestination, 0) === address(b.logicalSource, 0))
     && (!a.logicalSource || !b.logicalDestination || address(a.logicalSource, 0) === address(b.logicalDestination, 0));
   for (const f of selected) {
@@ -125,7 +133,7 @@ export function inferMstpCapture(decoded: DecodedCapture, filename: string, sha2
   if (!nodes.size || nodes.size > 128) throw new Error('The simulator supports 1–128 stations on one trunk. Select a single capture interface.');
   const devices: MstpTrafficDevice[] = [...nodes.values()].sort((a, b) => a.mac - b.mac).map(n => ({
     id: n.mac, mac: n.mac, name: `${n.router ? 'Router' : 'Device'} MAC ${n.mac}${n.instance === null ? '' : ` · ${n.instance}`}`,
-    kind: n.router ? 'router' : 'device', role: n.tokenSeen || exchanges.some(e => e.frame.source === n.mac) ? 'listener' : 'responder',
+    kind: n.router ? 'router' : 'device', role: n.tokenSeen || options.perspective === 'ip' && n.mac <= 127 || exchanges.some(e => e.frame.source === n.mac) ? 'listener' : 'responder',
     targetMac: 0, targetMode: 'single', pollsPerSecond: 0, maxInfoFrames: Math.min(255, n.maxInfoFramesLowerBound), responseDelayMs: null,
   }));
   const identities = new Map<string, CaptureFrame>();

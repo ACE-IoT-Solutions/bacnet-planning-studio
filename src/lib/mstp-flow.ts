@@ -108,15 +108,31 @@ export function mstpFlowGraph(queue: MstpQueue, input: MstpThroughputInput, scop
   const dispatchTop = bypassBottom > 70 ? Math.max(bypassSourceBottom, bypassBottom) + 24 : 70;
   layout(2, dispatchTop);
   layout(3, dispatchTop, id => !queueOutcomes.has(id));
-  const usedOut = new Map<string, number>(), usedIn = new Map<string, number>();
+  const usedOut = new Map<string, number>();
+  const incoming = new Map<string, FlowLink[]>();
   const links: FlowLink[] = edges.map(e => {
     const source = nodes.find(n => n.id === e.source)!, target = nodes.find(n => n.id === e.target)!;
     const h = e.count * scale;
     const sy = source.y + (source.height - source.count * scale) / 2 + (usedOut.get(source.id) ?? 0);
-    const ty = target.y + (target.height - target.count * scale) / 2 + (usedIn.get(target.id) ?? 0);
-    usedOut.set(source.id, (usedOut.get(source.id) ?? 0) + h); usedIn.set(target.id, (usedIn.get(target.id) ?? 0) + h);
-    const sx = source.x + 14, tx = target.x, cx = (sx + tx) / 2;
-    return { ...e, sx, tx, sy, ty, height: h, path: `M ${sx} ${sy} C ${cx} ${sy} ${cx} ${ty} ${tx} ${ty} L ${tx} ${ty + h} C ${cx} ${ty + h} ${cx} ${sy + h} ${sx} ${sy + h} Z` };
+    usedOut.set(source.id, (usedOut.get(source.id) ?? 0) + h);
+    const link = { ...e, sx: source.x + 14, tx: target.x, sy, ty: 0, height: h, path: '' };
+    if (!incoming.has(target.id)) incoming.set(target.id, []);
+    incoming.get(target.id)!.push(link);
+    return link;
   });
+  // Stack each destination's inputs in the same vertical order as their source
+  // ports. Capture/scheduler insertion order can put an upper source underneath
+  // a lower one, creating a crossover that conveys no additional information.
+  for (const target of nodes) {
+    let ty = target.y + (target.height - target.count * scale) / 2;
+    for (const link of (incoming.get(target.id) ?? []).sort((a, b) => a.sy - b.sy)) {
+      link.ty = ty;
+      ty += link.height;
+    }
+  }
+  for (const link of links) {
+    const { sx, tx, sy, ty, height: h } = link, cx = (sx + tx) / 2;
+    link.path = `M ${sx} ${sy} C ${cx} ${sy} ${cx} ${ty} ${tx} ${ty} L ${tx} ${ty + h} C ${cx} ${ty + h} ${cx} ${sy + h} ${sx} ${sy + h} Z`;
+  }
   return { nodes, links, total, width: 1120, height };
 }

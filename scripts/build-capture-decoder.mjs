@@ -38,5 +38,5 @@ serde_json = "1.0"
 if (!process.argv.includes('--prepare-only')) {
   run('wasm-pack', ['build', 'tools/capture-wasm', '--target', 'web', '--out-dir', '../../src/lib/capture-decoder', '--out-name', 'capture_decoder', '--no-pack', '--no-opt', '--locked']);
   await rm(`${root}/src/lib/capture-decoder/.gitignore`, { force: true });
-  await writeFile(`${root}/src/lib/capture-decoder/provenance.json`, `${JSON.stringify({ package: 'ot-pcap-processor', version: '0.4.0', sourceCommit: 'ce6d9e80ad8fd5cdcaf3e45256c1a5ade8f08da0', archiveSha256: sha256, adapter: 'tools/capture-wasm/src/lib.rs', manifest: 'portable library dependencies only; upstream Rust source unchanged' }, null, 2)}\n`);
+  await writeFile(`${root}/src/lib/capture-decoder/provenance.json`, `${JSON.stringify({ package: 'ot-pcap-processor', version: '0.4.0', sourceCommit: 'ce6d9e80ad8fd5cdcaf3e45256c1a5ade8f08da0', archiveSha256: sha256, adapter: 'tools/capture-wasm/src/lib.rs', adapterModules: ['tools/capture-wasm/src/ip_capture.rs'], manifest: 'portable library dependencies only; upstream Rust source unchanged' }, null, 2)}\n`);
 }

@@ -53,9 +53,11 @@ dependencies = [
 name = "bacnet-studio-capture"
 version = "0.1.0"
 dependencies = [
+ "bacnet-bip-codec",
  "bacnet-mstp-codec",
  "bacnet-npdu",
  "bacnet-services",
+ "etherparse",
  "ot-pcap-processor",
  "pcap-file",
  "serde_json",

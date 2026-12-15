@@ -66,7 +66,10 @@ function parseCaptureEvidence(raw: unknown): CaptureEvidence | undefined {
   const count = (v: unknown) => { const n = number(v); if (n < 0 || n > 1e12) throw new Error('Invalid capture statistic.'); return n; };
   const nullable = (v: unknown) => v === null ? null : count(v);
   if (!Array.isArray(c.nodes) || c.nodes.length > 128 || !Array.isArray(c.workloads) || c.workloads.length > 10000 || !Array.isArray(c.warnings) || c.warnings.length > 100) throw new Error('Invalid capture evidence.');
-  return { filename: text(c.filename), sha256: text(c.sha256, 64), decoder: text(c.decoder), decoderVersion: text(c.decoderVersion),
+  return { perspective: c.perspective === undefined ? undefined : choice(c.perspective, ['mstp', 'ip'] as const),
+    network: c.network === undefined ? undefined : (() => { const n = count(c.network); if (!Number.isInteger(n) || n < 1 || n > 65534) throw new Error('Invalid capture network number.'); return n; })(),
+    routerEndpoint: c.routerEndpoint === undefined ? undefined : text(c.routerEndpoint), routerMac: c.routerMac === undefined ? undefined : count(c.routerMac),
+    filename: text(c.filename), sha256: text(c.sha256, 64), decoder: text(c.decoder), decoderVersion: text(c.decoderVersion),
     interfaceId: id(c.interfaceId), durationSeconds: count(c.durationSeconds), packets: count(c.packets), validFrames: count(c.validFrames),
     invalidPackets: count(c.invalidPackets), unsupportedPackets: count(c.unsupportedPackets), timestampMissing: count(c.timestampMissing),
     requests: count(c.requests), retries: count(c.retries), unsupportedRequests: count(c.unsupportedRequests), unmatchedReplies: count(c.unmatchedReplies), postponedFrames: count(c.postponedFrames),

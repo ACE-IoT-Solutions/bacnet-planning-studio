@@ -1,15 +1,53 @@
 # MS/TP packet capture import
 
-**Import packet capture** in Calculator → MS/TP reads a native BACnet MS/TP
+**Import packet capture** in Calculator → MS/TP reads a BACnet MS/TP or BACnet/IP
 PCAP/PCAPNG in a Web Worker. Packet data stays in the browser. The user reviews
 an inferred configuration before replacing the current simulation. Reset,
 autosave, JSON save/restore and PDF reports retain their usual behavior.
 
-The importer uses the public link-observation API from **ot-pcap-processor
+Both capture perspectives use the public link-observation API from **ot-pcap-processor
 0.4.0**, including CRC validation, NPDU/APDU classification and property-reference
 decoding. It accepts up to 64 MiB / 500,000 packets, and selects one observed bus
 at a time. PCAPNG sections/interfaces remain separate. Unsupported link types,
 invalid frames, timestamp-less frames and unsupported requests are reported.
+
+## IP-side router captures
+
+When only BACnet/IP traffic is available, the importer switches to **Router IP
+interface** perspective. Select the **Trunk BACnet network** before a preview can
+be applied. Choices come from routed NPDU source/destination network numbers and
+I-Am-Router-To-Network announcements. A network number does not prove a link is
+MS/TP: choose the serial trunk you intend to model. Networks with only six-byte
+IP station addresses cannot be imported as serial stations.
+
+Each candidate lists its observed one-byte station MACs. If several router IP
+interfaces serve the selected network, choose one; a sole associated router is
+preselected. A network number may also be entered manually when it is known but
+not advertised in the capture. Router endpoints use IP:UDP-port notation. An
+unused **assumed router MS/TP MAC** is suggested and remains editable.
+
+- Incoming requests for the selected DNET enter the assumed router's queue and
+  target the selected network's observed stations.
+- Requests originating from that SNET leave through the selected router, with
+  replies matched by reversed endpoints/invoke/service. Requests for other
+  networks or router interfaces are excluded.
+- Globally routed discovery can be included under an explicit forwarding
+  assumption or excluded. Local-only IP broadcasts never become trunk traffic.
+  I-Am identities and Who-Is ranges inform discovery responders; standalone
+  I-Am announcements are not replayed as separate scheduled loads.
+- Forwarded BVLL records retain the original sender, so a forwarding BBMD is not
+  silently identified as the originating router. PCAPNG sections/interfaces and
+  timestamp resolutions remain separate and correct.
+
+This is an **external-load model**, not a reconstructed serial capture. The IP
+view cannot observe local trunk-to-trunk requests, invisible devices, token
+rotation, PFM scans, Max Master, Max Info Frames, the router's serial MAC, baud
+rate or Reply Postponed timing. Stations below MAC 128 are assumed token holders,
+reply mode starts as immediate, and timing/queue settings remain reviewable.
+APDU lengths are observed; serial NPDU overhead is estimated because routing
+rewrites addressing. IP reply latency is retained as reference evidence and does
+not become device processing time. The selected network, router and assumptions
+are retained in JSON/browser drafts and PDF capture-baseline evidence.
 
 ## Default workload grouping
 
@@ -122,6 +160,14 @@ npm run capture:import -- capture.pcapng --out trunk.mstp.json --baud 38400
 ```
 
 Optional flags: `--interface 0`, `--median`, `--repeated-only`, `--finite`, `--detailed`.
+For an IP-side capture, specify the selected network and, when ambiguous, router:
+
+```sh
+npm run capture:import -- router.pcapng --out trunk-15.mstp.json --ip-network 15 --router 192.0.2.1:47808 --router-mac 0
+```
+
+Omitting `--ip-network` on an IP-only capture lists detected choices and stops.
+`--no-global` excludes assumed globally routed discovery.
 It refuses to overwrite an existing output. Captured metadata/reference evidence
 is retained in saved configurations; changing the simulation does not change that
 baseline. The JSON baseline is allowlisted and size-validated on restore.

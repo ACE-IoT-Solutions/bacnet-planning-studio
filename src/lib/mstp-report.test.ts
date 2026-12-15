@@ -111,4 +111,33 @@ describe('MS/TP configuration and report', () => {
       }
     }
   });
+  it('attaches upper-source broadcast ribbons above lower-source ribbons regardless of scheduler order', () => {
+    const raw = fixture();
+    raw.input.devices[2].role = 'poller';
+    raw.input.queueDepth = 100; raw.input.timeoutMs = 3000;
+    raw.input.schedulers = [
+      { ...createMstpScheduler(1, 0), targetMode: 'single', targetMac: 1, runs: 1 },
+      { ...createMstpScheduler(2, 2, 'who-is'), runs: 1 },
+      { ...createMstpScheduler(3, 0, 'who-is'), runs: 1 }
+    ];
+    const input = parseMstpConfig(raw).input;
+    const result = calculateMstpThroughput(input);
+    if (!result.valid) throw new Error(result.errors.join(' '));
+    for (const allNodes of [false, true]) for (const scope of ['scheduled', 'discovery', 'all'] as const) {
+      const graph = mstpFlowGraph(result.queue, input, scope, allNodes);
+      for (const node of graph.nodes) {
+        const incoming = graph.links.filter(l => l.target === node.id).sort((a, b) => a.ty - b.ty);
+        for (let i = 1; i < incoming.length; i++) {
+          expect(incoming[i - 1].sy + incoming[i - 1].height).toBeLessThanOrEqual(incoming[i].sy + 1e-9);
+          expect(incoming[i - 1].ty + incoming[i - 1].height).toBeCloseTo(incoming[i].ty);
+        }
+      }
+      if (scope === 'scheduled') {
+        const upper = graph.links.find(l => l.source === 'queue-0' && l.target === 'broadcast')!;
+        const lower = graph.links.find(l => l.source === (allNodes ? 'queue-2' : 'queue-devices') && l.target === 'broadcast')!;
+        expect(upper.sy).toBeLessThan(lower.sy);
+        expect(upper.ty).toBeLessThan(lower.ty);
+      }
+    }
+  });
 });

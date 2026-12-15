@@ -1,5 +1,6 @@
 use ot_pcap_processor::{
-    Analyzer, BacnetAddress, BacnetMessageKind, BacnetRequestDetails, CaptureObservation, MstpBusId,
+    Analyzer, BacnetAddress, BacnetMessageKind, BacnetObservation, BacnetRequestDetails,
+    CaptureObservation, MstpBusId,
 };
 use serde_json::{Value, json};
 use std::{
@@ -7,6 +8,7 @@ use std::{
     io::{self, Cursor},
 };
 use wasm_bindgen::prelude::*;
+mod ip_capture;
 
 fn address(a: &BacnetAddress) -> Option<Value> {
     match a {
@@ -23,6 +25,72 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+fn ip_address(a: &BacnetAddress) -> Value {
+    match a {
+        BacnetAddress::Station { network, mac } => {
+            json!({"kind":"station","network":network,"mac":hex(mac)})
+        }
+        BacnetAddress::RemoteBroadcast { network } => {
+            json!({"kind":"remote-broadcast","network":network,"mac":""})
+        }
+        BacnetAddress::GlobalBroadcast => {
+            json!({"kind":"global-broadcast","network":65535,"mac":""})
+        }
+        BacnetAddress::LocalBroadcast => json!({"kind":"local-broadcast","network":null,"mac":""}),
+    }
+}
+fn observation_metadata<E>(b: &BacnetObservation<E>) -> Value {
+    let mut f = json!({"kind":match b.message_kind {
+        BacnetMessageKind::ConfirmedRequest => "request", BacnetMessageKind::UnconfirmedRequest => "unconfirmed",
+        BacnetMessageKind::SimpleAck | BacnetMessageKind::ComplexAck => "reply",
+        BacnetMessageKind::Error | BacnetMessageKind::Reject | BacnetMessageKind::Abort => "error",
+        BacnetMessageKind::NetworkMessage {..} => "network", _ => "other",
+    },"invoke":b.invoke_id,"service":b.service.as_ref().map(|s|s.choice),"segmented":b.segmentation.segmented,"malformed":matches!(b.request_details,BacnetRequestDetails::Malformed {..})});
+    if let BacnetMessageKind::NetworkMessage { message_type, .. } = b.message_kind {
+        f["networkMessageType"] = json!(message_type);
+    }
+    if let BacnetRequestDetails::Decoded(objects) = &b.request_details {
+        f["signature"] = json!(json!(objects.iter().map(|o|json!({"type":o.object_type,"instance":o.instance,"properties":o.properties.iter().map(|p|json!([p.property_identifier,p.array_index])).collect::<Vec<_>>()})).collect::<Vec<_>>()).to_string());
+    }
+    f
+}
+pub(crate) fn enrich_npdu(f: &mut Value, bytes: &[u8]) -> io::Result<()> {
+    let npdu = bacnet_npdu::Npdu::decode(bytes).map_err(|e| io::Error::other(e.to_string()))?;
+    f["npduBytes"] = json!(bytes.len() - npdu.payload.len());
+    f["apduBytes"] = json!(npdu.payload.len());
+    if f.get("signature").is_none() {
+        f["signature"] = json!(hex(npdu.payload.get(2..).unwrap_or_default()));
+    }
+    if f["kind"] == "network" && f["networkMessageType"] == 1 {
+        f["announcedNetworks"] = json!(
+            npdu.payload
+                .chunks_exact(2)
+                .map(|b| u16::from_be_bytes([b[0], b[1]]))
+                .collect::<Vec<_>>()
+        );
+    }
+    if f["kind"] == "unconfirmed" && f["service"] == 8 {
+        match bacnet_services::who_is::WhoIsRequest::decode(
+            npdu.payload.get(2..).unwrap_or_default(),
+        ) {
+            Ok(w) => {
+                f["whoIsLow"] = json!(w.range.map(|r| r.low()));
+                f["whoIsHigh"] = json!(w.range.map(|r| r.high()));
+            }
+            Err(_) => f["malformed"] = json!(true),
+        }
+    }
+    if f["kind"] == "unconfirmed"
+        && f["service"] == 0
+        && let Ok(iam) =
+            bacnet_services::who_is::IAmRequest::decode(npdu.payload.get(2..).unwrap_or_default())
+    {
+        f["deviceInstance"] = json!(iam.object_identifier.instance_number());
+        f["vendorId"] = json!(iam.vendor_id);
+    }
+    Ok(())
+}
+
 pub fn decode(bytes: &[u8]) -> io::Result<Value> {
     if bytes.len() > 64 * 1024 * 1024 {
         return Err(io::Error::other("Capture limit is 64 MiB"));
@@ -31,46 +99,32 @@ pub fn decode(bytes: &[u8]) -> io::Result<Value> {
     let mut frames = Vec::new();
     let mut buses = BTreeMap::<MstpBusId, usize>::new();
     let mut invalid = 0;
+    let mut ip_observations = BTreeMap::new();
     analyzer.read_capture_link_observations(Cursor::new(bytes), |state, event| {
         if state.total_packets > 500_000 { return Err(io::Error::other("Capture limit is 500,000 packets")); }
         let frame = match event {
             CaptureObservation::Mstp(f) => f,
             CaptureObservation::InvalidMstp(f) => { let next = buses.len(); buses.entry(f.bus).or_insert(next); invalid += 1; return Ok(()); },
-            CaptureObservation::BacnetIp(_) => return Ok(()),
+            CaptureObservation::BacnetIp(b) => {
+                let mut f = observation_metadata(&b);
+                f["time"] = json!(b.timestamp.map(|t|t.as_secs_f64()));
+                f["sourceAddress"] = ip_address(&b.source);
+                f["destinationAddress"] = ip_address(&b.destination);
+                f["outerSource"] = json!(b.outer_source.to_string()); f["outerDestination"] = json!(b.outer_destination.to_string());
+                f["originEndpoint"] = json!(b.outer_source.to_string());
+                ip_observations.insert(b.packet_index, f);
+                state.acknowledge_events(state.pending_events().len());
+                return Ok(());
+            },
         };
         let next = buses.len(); let interface = *buses.entry(frame.bus).or_insert(next);
         let mut f = json!({"time":frame.timestamp.map(|t|t.as_secs_f64()),"interface":interface,"type":frame.frame_type.to_raw(),"source":frame.source,"destination":frame.destination,"length":frame.wire_data_length});
         if let Some(b) = frame.bacnet {
             if let Some(a) = address(&b.source) { f["logicalSource"] = a; }
             if let Some(a) = address(&b.destination) { f["logicalDestination"] = a; }
-            // Reuse the public NPDU decoder only for byte lengths/opaque parameters;
-            // APDU classification and property decoding come from the processor.
-            let npdu = bacnet_npdu::Npdu::decode(&frame.data).map_err(|e|io::Error::other(e.to_string()))?;
-            f["npduBytes"] = json!(frame.data.len() - npdu.payload.len());
-            f["apduBytes"] = json!(npdu.payload.len());
-            f["kind"] = json!(match b.message_kind {
-                BacnetMessageKind::ConfirmedRequest => "request", BacnetMessageKind::UnconfirmedRequest => "unconfirmed",
-                BacnetMessageKind::SimpleAck | BacnetMessageKind::ComplexAck => "reply",
-                BacnetMessageKind::Error | BacnetMessageKind::Reject | BacnetMessageKind::Abort => "error",
-                BacnetMessageKind::NetworkMessage {..} => "network", _ => "other",
-            });
-            f["invoke"] = json!(b.invoke_id); f["service"] = json!(b.service.map(|s|s.choice));
-            f["segmented"] = json!(b.segmentation.segmented);
-            f["malformed"] = json!(matches!(b.request_details, BacnetRequestDetails::Malformed {..}));
-            f["signature"] = match b.request_details {
-                BacnetRequestDetails::Decoded(objects) => json!(json!(objects.into_iter().map(|o|json!({"type":o.object_type,"instance":o.instance,"properties":o.properties.into_iter().map(|p|json!([p.property_identifier,p.array_index])).collect::<Vec<_>>()})).collect::<Vec<_>>()).to_string()),
-                _ => json!(hex(npdu.payload.get(2..).unwrap_or_default())),
-            };
-            if f["kind"] == "unconfirmed" && f["service"] == 8 {
-                match bacnet_services::who_is::WhoIsRequest::decode(npdu.payload.get(2..).unwrap_or_default()) {
-                    Ok(w) => { f["whoIsLow"] = json!(w.range.map(|r|r.low())); f["whoIsHigh"] = json!(w.range.map(|r|r.high())); },
-                    Err(_) => f["malformed"] = json!(true),
-                }
-            }
-            if f["kind"] == "unconfirmed" && f["service"] == 0
-                && let Ok(iam) = bacnet_services::who_is::IAmRequest::decode(npdu.payload.get(2..).unwrap_or_default()) {
-                f["deviceInstance"] = json!(iam.object_identifier.instance_number()); f["vendorId"] = json!(iam.vendor_id);
-            }
+            let metadata = observation_metadata(&b);
+            f.as_object_mut().unwrap().extend(metadata.as_object().unwrap().clone());
+            enrich_npdu(&mut f, &frame.data)?;
         }
         frames.push(f);
         // Workload inference doesn't consume topology/OTLP data; release transient events.
@@ -81,8 +135,9 @@ pub fn decode(bytes: &[u8]) -> io::Result<Value> {
         return Err(io::Error::other("Capture limit is 500,000 packets"));
     }
     let interfaces = buses.into_iter().map(|(bus,id)|json!({"id":id,"linkType":165,"section":bus.section,"interface":bus.interface})).collect::<Vec<_>>();
+    let (ip_frames, ip_interfaces) = ip_capture::enrich_capture(bytes, ip_observations)?;
     Ok(
-        json!({"decoder":"ot-pcap-processor","version":"0.4.0","totalPackets":analyzer.total_packets,"invalidPackets":invalid,"unsupportedPackets":analyzer.total_packets - frames.len() as u64 - invalid,"interfaces":interfaces,"frames":frames}),
+        json!({"ipFrames":ip_frames,"ipInterfaces":ip_interfaces,"decoder":"ot-pcap-processor","version":"0.4.0","totalPackets":analyzer.total_packets,"invalidPackets":invalid,"unsupportedPackets":analyzer.total_packets - frames.len() as u64 - ip_frames.len() as u64 - invalid,"interfaces":interfaces,"frames":frames}),
     )
 }
 

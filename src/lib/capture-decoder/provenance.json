@@ -4,5 +4,8 @@
   "sourceCommit": "ce6d9e80ad8fd5cdcaf3e45256c1a5ade8f08da0",
   "archiveSha256": "3e7a45b62a400aa8794767c795e03ccb253999936de1ef90cba8d1b192e78521",
   "adapter": "tools/capture-wasm/src/lib.rs",
+  "adapterModules": [
+    "tools/capture-wasm/src/ip_capture.rs"
+  ],
   "manifest": "portable library dependencies only; upstream Rust source unchanged"
 }

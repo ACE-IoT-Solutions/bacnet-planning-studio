@@ -9,7 +9,7 @@ import { initSync, decode_mstp_capture } from '../src/lib/capture-decoder/captur
 
 const args = process.argv.slice(2);
 if (!args[0] || args.includes('--help')) {
-  console.log('Usage: node scripts/import-mstp-capture.mjs capture.pcapng --out simulation.mstp.json [--baud 38400] [--interface 0] [--median] [--repeated-only] [--finite] [--detailed]');
+  console.log('Usage: node scripts/import-mstp-capture.mjs capture.pcapng --out simulation.mstp.json [--baud 38400] [--interface 0] [--median] [--repeated-only] [--finite] [--detailed] [--ip-network 15] [--router 192.0.2.1:47808] [--router-mac 0] [--no-global]');
   process.exit(args.includes('--help') ? 0 : 1);
 }
 const value = (flag, fallback) => args.includes(flag) ? args[args.indexOf(flag) + 1] : fallback;
@@ -22,10 +22,21 @@ try {
   initSync({ module: await readFile(new URL('../src/lib/capture-decoder/capture_decoder_bg.wasm', import.meta.url)) });
   const decoded = JSON.parse(decode_mstp_capture(bytes));
   const { inferMstpCapture } = await server.ssrLoadModule('/src/lib/mstp-capture.ts');
+  const { inferIpMstpCapture, ipCaptureNetworks } = await server.ssrLoadModule('/src/lib/mstp-ip-capture.ts');
   const { mstpWorkloadGroups } = await server.ssrLoadModule('/src/lib/mstp-workload-groups.ts');
   const { parseMstpConfig } = await server.ssrLoadModule('/src/lib/mstp-config.ts');
-  const { config, evidence } = inferMstpCapture(decoded, basename(args[0]), createHash('sha256').update(bytes).digest('hex'), {
-    interfaceId: Number(value('--interface', '0')), baudRate: Number(value('--baud', '38400')),
+  const interfaceId = Number(value('--interface', '0'));
+  const ipMode = args.includes('--ip-network') || !decoded.frames.length && decoded.ipFrames?.length;
+  const network = args.includes('--ip-network') ? Number(value('--ip-network')) : null;
+  const networks = ipCaptureNetworks(decoded, interfaceId);
+  if (ipMode && !network) throw new Error(`Select --ip-network. Detected network numbers: ${networks.map(n => n.network).join(', ') || 'none; enter the known trunk network number'}.`);
+  const routers = networks.find(n => n.network === network)?.routers ?? [];
+  const routerEndpoint = value('--router', routers.length === 1 ? routers[0] : null);
+  if (ipMode && !routerEndpoint) throw new Error(`Select --router IP:port. Candidates: ${routers.join(', ') || 'none observed'}.`);
+  const macs = new Set(networks.find(n => n.network === network)?.macs);
+  const routerMac = Number(value('--router-mac', Array.from({ length: 128 }, (_, i) => i).find(i => !macs.has(i)) ?? 0));
+  const { config, evidence } = (ipMode ? inferIpMstpCapture : inferMstpCapture)(decoded, basename(args[0]), createHash('sha256').update(bytes).digest('hex'), {
+    interfaceId, network, routerEndpoint, routerMac, perspective: ipMode ? 'ip' : 'mstp', includeGlobalBroadcasts: !args.includes('--no-global'), baudRate: Number(value('--baud', '38400')),
     intervalStatistic: args.includes('--median') ? 'median' : 'mean', includeSingletons: !args.includes('--repeated-only'), repeat: !args.includes('--finite'), grouping: args.includes('--detailed') ? 'detailed' : 'aggressive',
   });
   const validated = parseMstpConfig(config);

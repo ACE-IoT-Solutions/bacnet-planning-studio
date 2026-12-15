@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { initSync, decode_mstp_capture } from '../src/lib/capture-decoder/capture_decoder.js';
+import { makeIpTrunkCapture, makeIpTrunkPcapng } from './fixtures/ip-trunk-capture.mjs';
 beforeAll(() => initSync({ module: readFileSync(new URL('../src/lib/capture-decoder/capture_decoder_bg.wasm', import.meta.url)) }));
 // Minimal independent PCAP writer; the fixed token is from a known wire example.
 function pcap(packet) {
@@ -19,4 +20,27 @@ describe('published processor WASM boundary', () => {
     expect(corrupt.invalidPackets).toBe(1); expect(corrupt.frames).toHaveLength(0);
   });
   it('rejects malformed capture containers', () => expect(() => decode_mstp_capture(new Uint8Array([1,2,3]))).toThrow());
+  it('decodes Ethernet BACnet/IP routes, frame sizes, identities and network advertisements through the published processor', () => {
+    const decoded = JSON.parse(decode_mstp_capture(makeIpTrunkCapture()));
+    expect(decoded.frames).toHaveLength(0);
+    expect(decoded.ipFrames).toHaveLength(12); expect(decoded.unsupportedPackets).toBe(0);
+    expect(decoded.ipInterfaces).toEqual([{ id: 0, section: 0, interface: 0, linkType: 1 }]);
+    expect(decoded.ipFrames[0]).toMatchObject({ kind: 'network', announcedNetworks: [15,20], originEndpoint: '10.0.0.1:47808', broadcastDelivery: true });
+    expect(decoded.ipFrames[1]).toMatchObject({ kind: 'request', service: 12, apduBytes: 11, npduBytes: 7, destinationAddress: { network: 15, mac: '01' }, outerDestination: '10.0.0.1:47808' });
+    expect(decoded.ipFrames[2]).toMatchObject({ kind: 'reply', time: 1.05, sourceAddress: { network: 15, mac: '01' } });
+    expect(decoded.ipFrames[10]).toMatchObject({ deviceInstance: 15001, vendorId: 7, sourceAddress: { network: 15, mac: '01' } });
+  });
+  it('keeps PCAPNG sections/interfaces separate and honors timestamp resolution changes', () => {
+    const decoded = JSON.parse(decode_mstp_capture(makeIpTrunkPcapng()));
+    expect(decoded.ipFrames).toHaveLength(12);
+    expect(decoded.ipInterfaces).toEqual([{ id: 0, section: 0, interface: 0, linkType: 1 }, { id: 1, section: 1, interface: 0, linkType: 1 }]);
+    expect(decoded.ipFrames[5]).toMatchObject({ interface: 0, time: 3 });
+    expect(decoded.ipFrames[6]).toMatchObject({ interface: 1, time: 3.05 });
+    expect(decoded.ipFrames[11].time).toBe(10);
+  });
+  it('uses the embedded original router in forwarded BVLL announcements rather than the forwarding BBMD', () => {
+    const decoded = JSON.parse(decode_mstp_capture(makeIpTrunkCapture({ forwarded: true })));
+    expect(decoded.ipFrames[0]).toMatchObject({ outerSource: '10.0.0.9:47808', originEndpoint: '10.0.0.1:47808', sourceAddress: { network: null, mac: '0a000001bac0' }, announcedNetworks: [15,20] });
+  });
+
 });
