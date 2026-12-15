@@ -69,7 +69,10 @@ describe('MS/TP configuration and report', () => {
     expect(graph.links.some(l => l.source === 'external-0' && l.target === 'queue-0')).toBe(true);
     expect(graph.links.some(l => l.source === 'local-0' && l.target === 'queue-0')).toBe(true);
     const detail = mstpFlowGraph(result.queue, input, 'all', true);
-    expect(detail.nodes.filter(n => n.stage === 2).map(n => n.id)).toEqual(expect.arrayContaining(['target-0', 'target-1', 'target-2', 'target-3']));
+    expect(detail.nodes.every(n => n.count > 0)).toBe(true);
+    expect(detail.nodes.some(n => n.id === 'target-0')).toBe(false);
+    expect(detail.nodes.some(n => n.id === 'target-1')).toBe(true);
+    expect(detail.total).toBe(mstpFlowGraph(result.queue, input, 'all').total);
   });
   it('exports a full-size chart followed by configuration, outcomes, scheduler results and router statistics', async () => {
     const raw = fixture();
@@ -88,7 +91,7 @@ describe('MS/TP configuration and report', () => {
     const pdf = await createMstpPdf(parseMstpConfig(fixture()), { ...chart, theme: 'dark', scope: 'scheduled', allNodes: true,
       background: '#191C26', text: '#FFFFFF', muted: '#C4C8D4' });
     const content = pdf.internal.pages.join('\n');
-    expect(content).toContain('Scheduled requests | All configured nodes | Dark');
+    expect(content).toContain('Scheduled requests | Individual active nodes | Dark');
     // Every page starts with the dark surface, including continuation pages.
     for (const page of pdf.internal.pages.slice(1)) expect(String(page)).toContain('0.1 0.11 0.15 rg');
     await expect(createMstpPdf(parseMstpConfig(fixture()), { ...chart, dataUrl: null })).rejects.toThrow('Render the current');

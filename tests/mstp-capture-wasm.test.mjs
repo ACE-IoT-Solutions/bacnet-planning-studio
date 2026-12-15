@@ -20,6 +20,35 @@ describe('published processor WASM boundary', () => {
     expect(corrupt.invalidPackets).toBe(1); expect(corrupt.frames).toHaveLength(0);
   });
   it('rejects malformed capture containers', () => expect(() => decode_mstp_capture(new Uint8Array([1,2,3]))).toThrow());
+  it('skips a snaplen-truncated IP packet and continues decoding later records', () => {
+    const bytes = makeIpTrunkCapture(), view = new DataView(bytes.buffer);
+    const firstLength = view.getUint32(32, true), offset = 40 + firstLength;
+    const originalLength = view.getUint32(offset + 8, true), capturedLength = 30;
+    const clipped = new Uint8Array(bytes.length - originalLength + capturedLength);
+    clipped.set(bytes.subarray(0, offset + 16 + capturedLength));
+    clipped.set(bytes.subarray(offset + 16 + originalLength), offset + 16 + capturedLength);
+    new DataView(clipped.buffer).setUint32(offset + 8, capturedLength, true);
+    const decoded = JSON.parse(decode_mstp_capture(clipped));
+    expect(decoded.totalPackets).toBe(12);
+    expect(decoded.ipFrames).toHaveLength(11);
+    expect(decoded.unsupportedPackets).toBe(1);
+    expect(decoded.ipFrames.at(-1).time).toBe(10);
+  });
+  it('reports a truncated serial frame as invalid without losing subsequent packets', () => {
+    const token = [0x55,0xff,0,47,46,0,0,0xbb], short = pcap(token.slice(0, 5));
+    new DataView(short.buffer).setUint32(36, token.length, true);
+    const good = pcap(token), bytes = new Uint8Array(short.length + good.length - 24);
+    bytes.set(short); bytes.set(good.subarray(24), short.length);
+    const decoded = JSON.parse(decode_mstp_capture(bytes));
+    expect(decoded.totalPackets).toBe(2);
+    expect(decoded.invalidPackets).toBe(1);
+    expect(decoded.frames).toHaveLength(1);
+  });
+  it('distinguishes incomplete container records from a truncated packet payload', () => {
+    for (const bytes of [makeIpTrunkCapture(), makeIpTrunkPcapng()]) {
+      expect(() => decode_mstp_capture(bytes.subarray(0, bytes.length - 5))).toThrow();
+    }
+  });
   it('decodes Ethernet BACnet/IP routes, frame sizes, identities and network advertisements through the published processor', () => {
     const decoded = JSON.parse(decode_mstp_capture(makeIpTrunkCapture()));
     expect(decoded.frames).toHaveLength(0);

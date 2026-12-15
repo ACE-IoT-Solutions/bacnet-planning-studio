@@ -5,7 +5,7 @@
     </div>
     <div class="flow-detail-controls">
       <label class="node-view">Source detail<select v-model="sourceDetail" aria-label="Request flow source detail"><option value="grouped">Grouped by ingress router</option><option value="external">Individual external sources</option></select></label>
-      <label class="node-view">Destination detail<select v-model="allNodes" aria-label="Request flow node detail"><option :value="false">Representative groups</option><option :value="true">All configured nodes</option></select></label>
+      <label class="node-view">Destination detail<select v-model="allNodes" aria-label="Request flow node detail"><option :value="false">Representative groups</option><option :value="true">Individual active nodes</option></select></label>
     </div>
     <p v-if="sourceDetail === 'external'">External clients use their captured or configured identities and still share the ingress router’s queue. Unidentified traffic stays grouped by router; set an external source identity in its schedule to distinguish it. Generated I-Am stays with the transmitting station.</p>
     <div v-if="flow.offered" class="flow-scroll" tabindex="0" role="region" aria-label="Request outcome flow diagram">

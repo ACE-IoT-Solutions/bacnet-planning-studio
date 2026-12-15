@@ -35,10 +35,6 @@ export function mstpFlowGraph(queue: MstpQueue, input: MstpThroughputInput, scop
     if (existing) existing.count += count;
     else edgeMap.set(key, { source, target, count, tone });
   }
-  if (allNodes) for (const d of input.devices) {
-    if (d.role !== 'responder') node(`queue-${d.id}`, `${d.name} queue`, 1);
-    node(`target-${d.mac}`, `${d.name} (MAC ${d.mac})`, 2);
-  }
   for (const t of queue.targets) {
     if (!t.offered || scope === 'scheduled' && t.service === 'i-am' || scope === 'discovery' && t.service !== 'i-am') continue;
     const device = input.devices.find(d => d.id === t.sourceId)!;
@@ -85,7 +81,7 @@ export function mstpFlowGraph(queue: MstpQueue, input: MstpThroughputInput, scop
   function layout(stage: number, top: number, include = (_id: string) => true) {
     let y = top;
     for (const n of nodeMap.values()) {
-      if (n.stage !== stage || !include(n.id) || !n.count && !(allNodes && n.stage === 2)) continue;
+      if (n.stage !== stage || !include(n.id) || !n.count) continue;
       const h = Math.max(24, n.count * scale);
       nodes.push({ ...n, x: [24, 300, 590, 890][stage]!, y, height: h });
       y += h + 34;

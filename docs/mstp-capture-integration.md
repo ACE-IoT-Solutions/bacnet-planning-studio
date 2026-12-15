@@ -11,6 +11,13 @@ decoding. It accepts up to 64 MiB / 500,000 packets, and selects one observed bu
 at a time. PCAPNG sections/interfaces remain separate. Unsupported link types,
 invalid frames, timestamp-less frames and unsupported requests are reported.
 
+Truncated packet payloads within complete capture records do not abort import:
+invalid MS/TP frames are counted as invalid, and undecodable IP packets are
+counted as unsupported. Later records are still processed. An incomplete PCAP
+record or PCAPNG block (for example, a file cut off during recording or copying)
+currently fails in the upstream capture reader; the importer does not guess
+record boundaries or silently treat that file as complete.
+
 ## IP-side router captures
 
 When only BACnet/IP traffic is available, the importer switches to **Router IP

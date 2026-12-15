@@ -46,7 +46,7 @@ export async function createMstpPdf(config: MstpConfig, diagram: MstpDiagramImag
   pdf.setTextColor(diagram.text); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(17);
   titleLines.forEach((text, i) => pdf.text(text, 40, 40 + i * 21));
   pdf.setFont('helvetica', 'normal'); pdf.setFontSize(10);
-  pdf.text(`Request outcomes | ${scopeLabel} | ${diagram.allNodes ? 'All configured nodes' : 'Representative groups'}${diagram.sourceDetail === 'external' ? ' | External request sources' : ''} | ${diagram.theme === 'dark' ? 'Dark' : 'Light / print'}`, 40, 61 + headerExtra);
+  pdf.text(`Request outcomes | ${scopeLabel} | ${diagram.allNodes ? 'Individual active nodes' : 'Representative groups'}${diagram.sourceDetail === 'external' ? ' | External request sources' : ''} | ${diagram.theme === 'dark' ? 'Dark' : 'Light / print'}`, 40, 61 + headerExtra);
   pdf.text(`Sample: ${n(q.sampleSeconds)} seconds. Counts describe the displayed simulation sample.`, 40, 78 + headerExtra);
   if (diagram.dataUrl) pdf.addImage(diagram.dataUrl, 'PNG', 40, 94 + headerExtra, chartWidth, chartHeight, undefined, 'FAST');
   else pdf.text('No work offered for this traffic selection in the sample.', 40, 120 + headerExtra);
