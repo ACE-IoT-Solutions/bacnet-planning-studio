@@ -61,6 +61,7 @@ export async function createMstpPdf(config: MstpConfig, diagram: MstpDiagramImag
   const failed = q.scheduled.rejected + q.scheduled.timedOut;
   line(failed || q.discovery.rejected || q.discovery.timedOut ? 'STATUS: Work lost or expired. Inspect failures and successful-only latency together.' : q.pending ? 'STATUS: Pending work remains at the sample boundary.' : 'STATUS: No losses observed in this sample.', 10, true);
   heading('Scheduled request results');
+  line(`Requester backoff: ${q.backoff.suppressed} scheduled polls skipped before queue admission; ${q.backoff.activations} cooldowns. Skipped polls are excluded from offered/outcome counts and the diagram; configured demand includes them.`);
   line(`${n(q.scheduled.completedPerSecond)} completed/sec | ${n(result.scheduledOffered)} planned/sec | ${n(q.scheduled.completedPerSecond * input.durationSeconds, 0)} projected completions`);
   line(`${q.scheduled.offered} offered = ${q.scheduled.completed} completed + ${q.scheduled.rejected} rejected + ${q.scheduled.timedOut} expired + ${q.scheduled.pending} pending`);
   line(`Successful mean latency: ${n(q.scheduled.meanLatencyMs)} ms; queue wait: ${n(q.scheduled.meanWaitMs)} ms. Failed/pending work excluded.`);
@@ -70,6 +71,24 @@ export async function createMstpPdf(config: MstpConfig, diagram: MstpDiagramImag
   page(); heading('Trunk and queue configuration');
   line(arc ? `${input.baudRate} bits/sec | one data packet per token | ${input.devices.length} stations` : `${input.baudRate} baud | Max Master ${input.maxMaster} | default Max Info Frames ${input.maxInfoFrames} | ${input.devices.length} stations`);
   line(`Queue limit ${input.queueDepth ?? 100} waiting/station; timeout ${input.timeoutMs ?? 3000} ms (${input.timeoutScope ?? 'transaction'} scope).`);
+  line(`Retries per in-flight timeout: ${input.retryCount ?? 0}; outstanding confirmed requests/source: ${input.maxOutstanding || 'unlimited'}. ${q.retryAttempts} retry attempts included in offered/outcome totals.`);
+  const offline = input.devices.filter(d => d.offline);
+  if (offline.length) {
+    heading(`Offline comparison: ${offline.length} station(s)`);
+    line(`Offline throughout sample: ${offline.map(d => `${d.name} (MAC ${d.mac})`).join(', ')}.`);
+    const baseline = calculateMstpThroughput({ ...input, devices: input.devices.map(d => ({ ...d, offline: false })) });
+    if (baseline.valid) {
+      const healthy = (r: typeof q.freshness[number]) => input.devices.some(d => d.mac === r.targetMac && !d.offline) && input.devices.some(d => d.id === r.sourceId && !d.offline);
+      for (const [label, sample] of [['All online', baseline.queue], [`${offline.length} offline`, q]] as const) {
+        const rows = sample.freshness.filter(healthy);
+        const worst = (field: 'meanAgeMs' | 'p95AgeMs' | 'maxAgeMs') => rows.reduce<number | null>((max, r) => r[field] === null ? max : Math.max(max ?? 0, r[field]!), null);
+        line(`${label}: ${n(sample.sampleSeconds)}s sample; worst healthy read mean/p95/max refresh age ${n(worst('meanAgeMs'))}/${n(worst('p95AgeMs'))}/${n(worst('maxAgeMs'))} ms; ${rows.filter(r => !r.updates).length}/${rows.length} streams never refreshed.`);
+      }
+      if (q.eventLimitReached || baseline.queue.eventLimitReached) line('An event limit shortened a sample. Compare sample lengths before interpreting the comparison.');
+    }
+    line('Refresh age is elapsed time since a successful read completion; initial cache state is unknown. Ages exclude time before the first update. Never-refreshed streams have no age estimate. Read streams remain separate; writes and discovery do not refresh values.');
+    line('Offline nodes do not use the token or answer. Remaining ring modeled after recovery; initial token-loss recovery and vendor polling algorithms are excluded. Requester cooldown policies are configurable.');
+  }
   line(`NPDU ${input.npduBytes} bytes; default processing ${input.replyDelayMs} ms.`);
   if (arc) {
     line(`ARC156 turnaround ${input.arc156!.turnaroundMs} ms; link timeout ${input.arc156!.linkTimeoutMs} ms; unresponsive recipient every ${input.arc156!.unresponsiveEvery || 'none'} directed packets.`);
@@ -113,9 +132,10 @@ export async function createMstpPdf(config: MstpConfig, diagram: MstpDiagramImag
   heading('Devices and router load');
   for (const d of input.devices) {
     const stats = q.devices.find(s => s.id === d.id)!;
-    line(`${d.name} | MAC ${d.mac} | ${d.kind ?? 'device'} | ${d.role} | Info Frames ${arc ? '1 (fixed)' : d.maxInfoFrames ?? `default (${input.maxInfoFrames})`}`, 10, true);
+    line(`${d.name} | MAC ${d.mac} | ${d.offline ? 'OFFLINE' : 'online'} | ${d.kind ?? 'device'} | ${d.role} | Info Frames ${arc ? '1 (fixed)' : d.maxInfoFrames ?? `default (${input.maxInfoFrames})`}`, 10, true);
     line(`Work: ${stats.completed}/${stats.offered} completed/offered; ${stats.rejected} rejected; ${stats.timedOut} expired. Waiting ${stats.waiting}, peak ${stats.peakDepth}, mean ${n(stats.meanDepth)}; mean latency ${n(stats.meanLatencyMs)} ms; I-Am sent ${stats.iamSent}.`, 9);
     if (d.kind === 'router') line(`External ingress ${stats.router.ingressCompleted}/${stats.router.ingressOffered} completed/offered; egress ${stats.router.egressForwarded} forwarded; forwarding in flight ${stats.router.forwardingInFlight}, peak ${stats.router.peakForwarding}, mean ${n(stats.router.meanForwarding)}.`, 9);
+    line(`Own-request backoff: ${d.backoffMode === 'fixed' ? `${d.backoffSeconds ?? 30}s cooldown after ${d.backoffFailureThreshold ?? 1} failed retry cycle(s), per destination` : 'none (worst case)'}. Does not apply to forwarded external requests.`, 9);
     const p = input.deviceProfiles?.find(p => p.id === d.profileId);
     const rp = responseTiming(input, d, 'read-property'), rpm = responseTiming(input, d, 'read-property-multiple');
     line(`Timing: ${p ? `${p.vendor} ${p.model}` : 'unassigned / default'}; ${d.timingStatistic ?? 'reported'}; ReadProperty ${n(rp.delayMs)} ms${rp.fallback ? ' (trunk default)' : ''}; RPM ${n(rpm.delayMs)} ms${rpm.fallback ? ' (trunk default)' : ''}${d.responseDelayMs === null || d.responseDelayMs === undefined ? '' : '; manual override'}.`, 9);
@@ -137,7 +157,7 @@ export async function createMstpPdf(config: MstpConfig, diagram: MstpDiagramImag
   heading('Model limits and interpretation');
   line(arc ? 'ARC156: one packet per token visit. Confirmed replies queue at their responder and consume its token visit; application processing does not hold the token. Reply queue overflow leaves the initiator awaiting its application deadline. ARCNET link acknowledgments are not BACnet application replies. Scheduled reconfigurations pause dispatch at the next safe boundary, while arrivals/deadlines continue; membership stays fixed. Link-timer presets are scaled generic ARCNET approximations, not ALC implementation guarantees.' : 'Planning estimates, not a hardware measurement. Max Info Frames limits initiated traffic on each token visit. Immediate confirmed replies bypass the responder queue and token budget. Postponed replies queue at the responder and use its token allowance. Who-Is completes when sent; selected responders (by default every other token holder) queue their own I-Am. Non-token responders require a discovery proxy, which is not modeled.');
   line('Queue limits exclude in-flight work. Whole-transaction deadlines include queue wait; reply-only deadlines begin after the last request bit. Expiry cannot interrupt bytes or external forwarding already in progress. Each work item has one outcome; wire frames are counted independently.');
-  line(`${arc ? 'Includes 11-bit information symbols, control exchanges and one-packet token visits; no PFM scans.' : 'Includes 8N1 framing, data/token overhead, turnaround, and amortized PFM scans.'} APDU and routed NPDU sizes are editable estimates. Segmentation, retries, electrical faults, exact reconfiguration bursts, proxy discovery, external bandwidth and concurrency are excluded. Mean/median require samples of an applicable processing record; reference-only packet timestamps cannot silently become processing latency.`);
+  line(`${arc ? 'Includes 11-bit information symbols, control exchanges and one-packet token visits; no PFM scans.' : 'Includes 8N1 framing, data/token overhead, turnaround, and amortized PFM scans.'} APDU and routed NPDU sizes are editable estimates. Segmentation, electrical faults, initial token-loss recovery, exact reconfiguration bursts, proxy discovery and external bandwidth are excluded. Retries and outstanding confirmed-request limits are configurable per physical source. Mean/median require samples of an applicable processing record; reference-only packet timestamps cannot silently become processing latency.`);
   line('Download the companion JSON configuration to restore and recompute the simulation. PDF results are a snapshot; future simulator versions may change estimates.');
   for (let i = 1; i <= pdf.getNumberOfPages(); i++) {
     pdf.setPage(i); pdf.setFontSize(8); pdf.setTextColor(diagram.muted);

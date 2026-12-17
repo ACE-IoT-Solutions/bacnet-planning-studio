@@ -22,7 +22,12 @@ export async function captureMstpDiagram(svg: SVGSVGElement | null, theme: 'ligh
   document.body.append(host);
   try {
     const clone = svg?.cloneNode(true) as SVGSVGElement | undefined;
-    if (clone) host.append(clone);
+    if (clone) {
+      // Inspection is transient UI state: report the complete, undimmed flow.
+      clone.querySelectorAll('[data-sankey-hit]').forEach(element => element.remove());
+      clone.querySelectorAll('[data-inspection]').forEach(element => element.removeAttribute('data-inspection'));
+      host.append(clone);
+    }
     const palette = getComputedStyle(host);
     const token = (name: string) => palette.getPropertyValue(`--ace-${name}`).trim();
     const result: MstpDiagramImage = { theme, scope, allNodes, sourceDetail, dataUrl: null, width: 1120, height: 400,

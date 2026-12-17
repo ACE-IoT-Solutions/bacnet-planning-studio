@@ -2,6 +2,7 @@ import type { MstpThroughputInput } from './mstp-throughput';
 import { mstpStreams, mstpServiceTiming, type MstpStream } from './mstp-schedulers';
 import { responseTiming } from './device-timing';
 import { arc156PacketMs, reconfigurationWindows } from './serial-timing';
+import { summarizeRefreshes } from './mstp-freshness';
 
 export interface MstpQueueTiming {
   requestMs: number;
@@ -20,7 +21,7 @@ interface TargetStats {
   waiting: number; inFlight: number;
   latencySum: number; waitSum: number;
 }
-interface Request { arrival: number; started: number; state: RequestState; target: TargetStats; stream: MstpStream; timing: ReturnType<typeof mstpServiceTiming>; replyTo?: Request }
+interface Request { arrival: number; started: number; state: RequestState; target: TargetStats; stream: MstpStream; timing: ReturnType<typeof mstpServiceTiming>; replyTo?: Request; retries: number; holdsSlot?: boolean }
 interface Event { time: number; priority: number; sequence: number; run: () => void }
 
 /** Small deterministic event heap: completion wins a tie with its deadline. */
@@ -65,7 +66,7 @@ class Events {
 
 /** Finite-window FIFO model with periodic arrivals and an initially empty bus.
  * Samples at most 60 s / 200,000 events to keep live calculator updates bounded.
- * No retries. An application deadline cannot interrupt bytes already on the bus:
+ * Retries rejoin the source FIFO after an in-flight deadline. An application deadline cannot interrupt bytes already on the bus:
  * late replies still occupy wire time, but do not count as successful completions.
  */
 export function simulateMstpQueue(input: MstpThroughputInput, timing: MstpQueueTiming) {
@@ -77,6 +78,37 @@ export function simulateMstpQueue(input: MstpThroughputInput, timing: MstpQueueT
   const depthLimit = input.queueDepth ?? 100;
   const timeoutMs = input.timeoutMs ?? 3000;
   const scope = input.timeoutScope ?? 'transaction';
+  let retryAttempts = 0;
+  const backoffPolicies = new Map(input.devices.map(d => [d.id, d]));
+  const backoffs = new Map<string, { failures: number; until: number }>();
+  const backoffCounts = new Map<string, { sourceId: number; targetMac: number; schedulerId: string; suppressed: number; activations: number }>();
+  // Forwarding a client's request does not make the ingress router its requester.
+  function backoffKey(stream: MstpStream, target: TargetStats) {
+    if (!stream.confirmed || stream.sourceExternal || target.service === 'i-am'
+      || backoffPolicies.get(stream.sourceId)?.backoffMode !== 'fixed') return null;
+    return `${stream.sourceId}:${stream.destinationExternal ? 'external' : 'local'}:${target.targetMac}`;
+  }
+  function backoffCount(stream: MstpStream, target: TargetStats) {
+    const key = `${stream.sourceId}:${stream.id}:${target.targetMac}`;
+    if (!backoffCounts.has(key)) backoffCounts.set(key, { sourceId: stream.sourceId, targetMac: target.targetMac, schedulerId: stream.id, suppressed: 0, activations: 0 });
+    return backoffCounts.get(key)!;
+  }
+  function cooling(stream: MstpStream, target: TargetStats) {
+    const key = backoffKey(stream, target);
+    return key !== null && (backoffs.get(key)?.until ?? 0) > now;
+  }
+  function failedCycle(request: Request) {
+    const key = backoffKey(request.stream, request.target);
+    if (key === null || cooling(request.stream, request.target)) return;
+    const policy = backoffPolicies.get(request.stream.sourceId)!;
+    const state = backoffs.get(key) ?? { failures: 0, until: 0 };
+    state.failures++;
+    if (state.failures >= (policy.backoffFailureThreshold ?? 1)) {
+      state.failures = 0; state.until = now + (policy.backoffSeconds ?? 30) * 1000;
+      backoffCount(request.stream, request.target).activations++;
+    }
+    backoffs.set(key, state);
+  }
   const endMs = Math.min(input.durationSeconds, 60) * 1000;
   const events = new Events();
   let now = 0;
@@ -89,9 +121,12 @@ export function simulateMstpQueue(input: MstpThroughputInput, timing: MstpQueueT
     latencySum: 0, waitSum: 0, iamSent: 0, routedIngress: 0, routedIngressCompleted: 0, routedEgress: 0, forwarding: 0, peakForwarding: 0, forwardingArea: 0, forwardingChanged: 0,
     replyOffered: 0, replySent: 0, replyRejected: 0, replyWaiting: 0, linkTimeouts: 0, packetsSent: 0
   }));
-  const queues = new Map(stats.map(stat => [stat.id, { requests: [] as Request[], head: 0, stat }]));
-  const managers = input.devices.filter(device => device.role !== 'responder').sort((a, b) => a.mac - b.mac);
+  const queues = new Map(stats.map(stat => [stat.id, { requests: [] as Request[], head: 0, active: 0, stat }]));
+  const managers = input.devices.filter(device => device.role !== 'responder' && !device.offline).sort((a, b) => a.mac - b.mac);
   const streams = mstpStreams(input);
+  const freshness = streams.flatMap(stream => stream.confirmed && !stream.destinationExternal && ['read-property', 'read-property-multiple', 'custom'].includes(stream.service)
+    ? stream.targets.filter(mac => input.devices.some(d => d.mac === mac && !d.offline)).map(mac => ({ schedulerId: stream.id, sourceId: stream.sourceId, targetMac: mac, updates: [] as number[] })) : []);
+  const freshnessByKey = new Map(freshness.map(f => [`${f.schedulerId}:${f.sourceId}:${f.targetMac}`, f]));
   const discoveryExpected = new Map<string, number>();
   const discoverySent = new Map<string, number>();
   const wireSpans: { start: number; end: number }[] = [];
@@ -121,6 +156,8 @@ export function simulateMstpQueue(input: MstpThroughputInput, timing: MstpQueueT
   function expire(id: number, request: Request) {
     if (request.state !== 'waiting' && request.state !== 'inflight') return;
     const queue = queues.get(id)!;
+    const wasInFlight = request.state === 'inflight';
+    if (request.holdsSlot) { queue.active--; request.holdsSlot = false; }
     if (request.state === 'waiting') changeWaiting(queue.stat, -1);
     if (request.state === 'waiting') { request.target.expiredWaiting++; request.target.waiting--; }
     else { request.target.expiredInFlight++; request.target.inFlight--; }
@@ -129,6 +166,10 @@ export function simulateMstpQueue(input: MstpThroughputInput, timing: MstpQueueT
     queue.stat.pending--;
     request.target.timedOut++;
     request.target.pending--;
+    if (wasInFlight && now < endMs && request.stream.confirmed && request.retries < (input.retryCount ?? 0) && !cooling(request.stream, request.target)) {
+      retryAttempts++;
+      if (!enqueue(request.stream, request.target, request.retries + 1)) failedCycle(request);
+    } else if (wasInFlight && request.stream.confirmed) failedCycle(request);
   }
   function targetStats(stream: MstpStream, mac: number, iam = false) {
     const service = iam ? 'i-am' : stream.service;
@@ -142,29 +183,32 @@ export function simulateMstpQueue(input: MstpThroughputInput, timing: MstpQueueT
     }
     return target;
   }
-  function enqueue(stream: MstpStream, target: TargetStats) {
+  function enqueue(stream: MstpStream, target: TargetStats, retries = 0) {
     const queue = queues.get(stream.sourceId)!;
     queue.stat.offered++;
     if (stream.sourceExternal && target.service !== 'i-am') queue.stat.routedIngress++;
     target.offered++;
-    if (queue.stat.waiting >= depthLimit) { queue.stat.rejected++; target.rejected++; return; }
+    if (queue.stat.waiting >= depthLimit) { queue.stat.rejected++; target.rejected++; return false; }
     const serviceTiming = stream.service === 'custom' && target.service !== 'i-am' ? {
       requestMs: timing.requestMs, exchangeCompletionMs: timing.exchangeCompletionMs,
       responseMs: stream.confirmed ? Math.max(0, timing.exchangeCompletionMs - timing.requestMs - Math.max(timing.turnaroundMs, input.replyDelayMs)) : 0,
       replyDelayMs: stream.confirmed ? Math.max(timing.turnaroundMs, input.replyDelayMs) : 0
     } : mstpServiceTiming(input, stream, target.targetMac);
-    const request: Request = { arrival: now, started: 0, state: 'waiting', target, stream, timing: serviceTiming };
+    const request: Request = { arrival: now, started: 0, state: 'waiting', target, stream, timing: serviceTiming, retries };
     queue.requests.push(request);
     queue.stat.pending++; target.pending++; target.waiting++;
     changeWaiting(queue.stat, 1);
     if (scope === 'transaction') events.add(now + timeoutMs, 1, () => expire(stream.sourceId, request));
+    return true;
   }
   streams.forEach(stream => {
     const destinations = stream.targets.map(mac => targetStats(stream, mac));
     if (!destinations.length) return;
     function arrive(sequence: number) {
       if (now >= endMs) return; // Half-open arrival window; completions at its end still count.
-      enqueue(stream, destinations[sequence % destinations.length]);
+      const target = destinations[sequence % destinations.length];
+      if (cooling(stream, target)) backoffCount(stream, target).suppressed++;
+      else enqueue(stream, target);
       if (sequence + 1 < stream.count) events.add(stream.startMs + (sequence + 1) * stream.intervalMs, 2, () => arrive(sequence + 1));
     }
     if (stream.count > 0) events.add(stream.startMs, 2, () => arrive(0));
@@ -172,7 +216,11 @@ export function simulateMstpQueue(input: MstpThroughputInput, timing: MstpQueueT
   function complete(request: Request) {
     if (request.state !== 'inflight') return;
     request.state = 'completed';
+    const key = backoffKey(request.stream, request.target);
+    if (key !== null) backoffs.delete(key);
     const stat = queues.get(request.stream.sourceId)!.stat;
+    if (request.holdsSlot) { queues.get(request.stream.sourceId)!.active--; request.holdsSlot = false; }
+    freshnessByKey.get(`${request.stream.id}:${request.stream.sourceId}:${request.target.targetMac}`)?.updates.push(now);
     stat.completed++; stat.pending--;
     if (request.stream.sourceExternal && request.target.service !== 'i-am') stat.routedIngressCompleted++;
     request.target.completed++; request.target.pending--; request.target.inFlight--;
@@ -181,7 +229,7 @@ export function simulateMstpQueue(input: MstpThroughputInput, timing: MstpQueueT
     stat.latencySum += now - request.arrival; stat.waitSum += request.started - request.arrival;
   }
   function discover(request: Request) {
-    const respondents = request.stream.whoIsReplyMacs === undefined ? managers.filter(d => d.id !== request.stream.sourceId) : request.stream.whoIsReplyMacs.map(mac => managers.find(d => d.mac === mac)!).filter(d => d.id !== request.stream.sourceId);
+    const respondents = request.stream.whoIsReplyMacs === undefined ? managers.filter(d => d.id !== request.stream.sourceId) : request.stream.whoIsReplyMacs.map(mac => managers.find(d => d.mac === mac)).filter((d): d is typeof managers[number] => !!d && d.id !== request.stream.sourceId);
     discoveryExpected.set(request.stream.id, (discoveryExpected.get(request.stream.id) ?? 0) + respondents.length);
     for (const respondent of respondents) events.add(now + responseTiming(input, respondent, 'who-is').delayMs, 2, () => {
       const iam: MstpStream = { ...request.stream, sourceId: respondent.id, confirmed: false, service: 'custom',
@@ -192,6 +240,7 @@ export function simulateMstpQueue(input: MstpThroughputInput, timing: MstpQueueT
   function queueDeferredReply(parent: Request) {
     if (parent.stream.destinationExternal && parent.stream.routingRouterId !== undefined) forwarding(parent.stream.routingRouterId, -1);
     const target = input.devices.find(d => d.mac === parent.target.targetMac)!;
+    if (target.offline) return;
     const queue = queues.get(target.id)!;
     queue.stat.replyOffered++;
     if (queue.stat.waiting >= depthLimit) { queue.stat.replyRejected++; return; }
@@ -210,7 +259,7 @@ export function simulateMstpQueue(input: MstpThroughputInput, timing: MstpQueueT
     }
     const gap = input.arc156!.turnaroundMs;
     const fbeMs = 39 * 1000 / 156250, ackMs = 17 * 1000 / 156250, idleMs = 9 * 1000 / 156250;
-    const missing = !broadcast && input.arc156!.unresponsiveEvery > 0 && ++directedPackets % input.arc156!.unresponsiveEvery === 0;
+    const missing = !broadcast && (input.devices.find(d => d.mac === request.target.targetMac)?.offline || input.arc156!.unresponsiveEvery > 0 && ++directedPackets % input.arc156!.unresponsiveEvery === 0);
     const prefix = broadcast ? 0 : fbeMs + gap + ackMs + gap;
     const packetStart = now + prefix;
     if (!parent) request.started = packetStart;
@@ -276,6 +325,10 @@ export function simulateMstpQueue(input: MstpThroughputInput, timing: MstpQueueT
       if (queue.head > 1024) { queue.requests.splice(0, queue.head); queue.head = 0; }
       if (sent >= (arc ? 1 : device.maxInfoFrames ?? input.maxInfoFrames) || queue.stat.waiting === 0) { pass(); return; }
       const request = queue.requests[queue.head++];
+      if (!request.replyTo && request.stream.confirmed) {
+        if ((input.maxOutstanding ?? 0) > 0 && queue.active >= input.maxOutstanding!) { queue.head--; pass(); return; }
+        queue.active++; request.holdsSlot = true;
+      }
       if (arc) { sent++; sendArc(request, device.id, pass); return; }
       if (request.replyTo) {
         const parent = request.replyTo;
@@ -292,7 +345,7 @@ export function simulateMstpQueue(input: MstpThroughputInput, timing: MstpQueueT
       request.target.waiting--; request.target.inFlight++;
       request.started = now;
       sent++;
-      if (request.stream.destinationExternal && request.stream.routingRouterId !== undefined) {
+      if (request.stream.destinationExternal && request.stream.routingRouterId !== undefined && !input.devices.find(d => d.mac === request.target.targetMac)?.offline) {
         const routerId = request.stream.routingRouterId;
         events.add(now + request.timing.requestMs, 0, () => {
           queues.get(routerId)!.stat.routedEgress++;
@@ -303,6 +356,14 @@ export function simulateMstpQueue(input: MstpThroughputInput, timing: MstpQueueT
         queue.stat.iamSent++;
         discoverySent.set(request.stream.id, (discoverySent.get(request.stream.id) ?? 0) + 1);
       } : undefined);
+      if (request.stream.confirmed && input.devices.find(d => d.mac === request.target.targetMac)?.offline) {
+        // Link silence holds this token visit only until reply-start timeout.
+        // The application deadline can be much longer and consumes a source slot.
+        const requestEnd = now + request.timing.requestMs;
+        if (scope === 'reply') events.add(requestEnd + timeoutMs, 1, () => expire(device.id, request));
+        events.add(requestEnd + (input.replyStartTimeoutMs ?? 255) + timing.turnaroundMs, 3, send);
+        return;
+      }
       if (request.stream.confirmed && request.stream.replyMode === 'postponed') {
         const requestEnd = now + request.timing.requestMs;
         const postponedStart = requestEnd + Math.max(timing.turnaroundMs, input.replyDelayMs);
@@ -330,7 +391,7 @@ export function simulateMstpQueue(input: MstpThroughputInput, timing: MstpQueueT
     }
     events.add(now + (arc ? timing.turnaroundMs : Math.max(timing.turnaroundMs, input.tokenUseDelayMs)), 3, send);
   }
-  if (streams.length || arc) events.add(0, 3, () => visit(0));
+  if (managers.length && (streams.length || arc)) events.add(0, 3, () => visit(0));
   while (events.length && processed < 200_000) {
     const event = events.pop();
     if (event.time > endMs) { now = endMs; break; }
@@ -368,6 +429,10 @@ export function simulateMstpQueue(input: MstpThroughputInput, timing: MstpQueueT
   };
   return {
     protocol: input.protocol ?? 'mstp',
+    retryAttempts,
+    backoff: { suppressed: [...backoffCounts.values()].reduce((sum, c) => sum + c.suppressed, 0),
+      activations: [...backoffCounts.values()].reduce((sum, c) => sum + c.activations, 0), destinations: [...backoffCounts.values()] },
+    freshness: freshness.map(({ updates, ...target }) => ({ ...target, ...summarizeRefreshes(updates, sampleMs) })),
     rotation: { samples: rotations.length, meanMs: rotations.length ? rotations.reduce((s, v) => s + v, 0) / rotations.length : null, maxMs: rotations.length ? Math.max(...rotations) : null },
     reconfiguration: { events: arc ? input.arc156!.reconfigurations.filter(e => e.startSeconds * 1000 < sampleMs).length : 0,
       downtimeMs: blackouts.reduce((sum, w) => sum + Math.max(0, Math.min(sampleMs, w.end) - Math.min(sampleMs, w.start)), 0) },

@@ -1,8 +1,9 @@
 # MS/TP packet capture import
 
-**Import packet capture** in Calculator → MS/TP reads a BACnet MS/TP or BACnet/IP
+**Packet Capture** (`#capture`) reads a BACnet MS/TP or Ethernet-side BACnet/IP
 PCAP/PCAPNG in a Web Worker. Packet data stays in the browser. The user reviews
-an inferred configuration before replacing the current simulation. Reset,
+observed traffic before generating a tool configuration. The simulator shortcut
+**Analyze packet capture** opens this tab. Reset,
 autosave, JSON save/restore and PDF reports retain their usual behavior.
 
 Both capture perspectives use the public link-observation API from **ot-pcap-processor
@@ -26,6 +27,54 @@ observations accepted by the processor. No arbitrary byte scanning is used to
 guess where a record starts. Skipped records break token-visit, PFM-wrap and
 pending-exchange tracking, so missing traffic cannot imply a complete token
 visit, a confirmed Max Master wrap or a retry relationship across the gap.
+
+## Analysis first, tool configuration second
+
+1. Choose a PCAP/PCAPNG in **Packet Capture**. Processing stays in a Web Worker;
+   one in-memory decoded session is reused while switching tabs. Raw files and
+   decoded records are not persisted in local storage.
+2. Inspect the observed **source → category → destination** Sankey. Categories
+   include MS/TP token/maintenance frames, BACnet requests, replies, discovery,
+   network messages and protocol errors. Counts represent capture records, not
+   simulated work items or correlated request outcomes. Switch between wire and
+   BACnet logical endpoints, choose an interface, and adjust endpoint grouping.
+   Smaller endpoints stay counted in “Other” groups. Entire capture includes an
+   unattributed bucket for records the adapter did not decode or excluded;
+   interface views omit that bucket because its interface attribution is unknown.
+   By default, only decoded BACnet/MS/TP traffic appears. Enable **Show non-BACnet /
+   unclassified records** to include the bucket; it may contain damaged BACnet as
+   well as other protocols, so it is not a definitive non-BACnet classifier.
+   **Include MS/TP control frames** can be cleared to focus on application traffic.
+   Categorize by service plus request/reply, traffic family (property reads,
+   writes, discovery, COV, time synchronization), message type or delivery
+   (local/routed, unicast/broadcast). Group endpoints individually, combine UDP
+   ports by host, or use BACnet network numbers / explicitly labeled IPv4 /24
+   address buckets. Address buckets do not establish actual subnet masks.
+   These controls affect the plot, not configuration inference. Other protocols
+   and raw BACnet/Ethernet are not classified in this view.
+3. **Configure MS/TP simulator** reviews the existing inference settings, including
+   trunk/router selection for IP captures, before the explicit replacement action.
+   It uses the decoded session without reading or processing the file again.
+   The simulator's separate Sankey remains **Simulated request outcomes**: queues,
+   successful completions, losses and pending work from modeled workloads.
+4. **Replace diagram from capture** creates an observed address inventory for the
+   current analysis scope and confirms replacement of a saved diagram. MS/TP
+   devices become serial-network nodes; unanswered PFM probes do not create nodes.
+   IPv4 hosts use an editable, explicitly assumed grouping prefix (default /24).
+   Network masks, UDP network membership, VLANs, BDTs, switches, cabling and serial
+   wiring are not established by capture traffic. Routed serial networks seen
+   from IP are not labeled MS/TP without a verified link type. Non-IPv4 addresses
+   are omitted from diagram generation with a note; raw analysis still displays
+   their decoded endpoints. Diagram inventories are limited to 2,000 devices.
+   **Download diagram JSON** preserves the inventory without replacing a project.
+
+Canceling processing or clearing analysis leaves existing tool configurations
+intact. Imports are bounded at 64 MiB / 500,000 records. Replacing either tool is an
+explicit action after review; merely analyzing a capture does not change it.
+
+See [Sankey investigation](sankey-investigation.md) for hover, pinned details,
+keyboard/touch interaction and the distinction between observed traffic and
+simulated outcomes.
 
 ## IP-side router captures
 

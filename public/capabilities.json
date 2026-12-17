@@ -13,6 +13,7 @@
   "navigation": [
     { "id": "planner", "url": "./#planner", "label": "Network Planner" },
     { "id": "diagram", "url": "./#diagram", "label": "Diagram Builder" },
+    { "id": "capture", "url": "./#capture", "label": "Packet Capture" },
     { "id": "calculator", "url": "./#calculator", "label": "Calculator & Simulator" },
     { "id": "primer", "url": "./#primer", "label": "Interactive Primer" },
     { "id": "glossary", "url": "./#glossary", "label": "Glossary" }
@@ -38,9 +39,16 @@
       "supports": ["IPv4-subnet-calculation", "BACnet-IP-UDP-ports", "BBMD-discovery", "unicast-path-simulation"]
     },
     {
+      "id": "packet-capture-analysis",
+      "route": "./#capture",
+      "supports": ["observed-traffic-sankey", "hover-and-pinned-inspection", "keyboard-and-touch-flow-navigation", "bacnet-only-default", "optional-unclassified-records", "service-family-message-delivery-grouping", "host-and-network-grouping", "MS/TP-control-and-BACnet-service-categories", "BACnet-IP", "interface-scopes", "wire-and-logical-endpoints", "recoverable-capture-errors", "diagram-inventory-handoff", "mstp-simulator-handoff"],
+      "imports": ["pcap", "pcapng"],
+      "exports": ["diagram-project-json-v2", "mstp-config-json-v2"]
+    },
+    {
       "id": "mstp-throughput-simulation",
       "route": "./#calculator/mstp",
-      "supports": ["request-schedulers", "router-load", "token-budgets", "queue-statistics", "latency-estimates", "discovery-traffic", "request-flow-diagram", "ARC156-reconfiguration", "device-timing-library", "timing-presets", "browser-autosave", "reset-default-or-empty"],
+      "supports": ["request-schedulers", "router-load", "token-budgets", "queue-statistics", "latency-estimates", "discovery-traffic", "request-flow-diagram", "hover-and-pinned-inspection", "keyboard-and-touch-flow-navigation", "ARC156-reconfiguration", "device-timing-library", "timing-presets", "browser-autosave", "reset-default-or-empty", "multiple-offline-devices", "healthy-read-freshness-comparison", "application-retries", "outstanding-request-limits"],
       "imports": ["mstp-config-json-v1", "mstp-config-json-v2"],
       "exports": ["mstp-config-json-v2", "pdf"]
     },

@@ -23,7 +23,7 @@ Header and footer logos use the supplied light/dark-background SVG assets. Do no
 
 ## MS/TP request-flow appearance
 
-The Sankey is a product-specific visualization, not a component prescribed by ACE. Its ribbon fills are defined in `app-theme.css` as blends of canonical slate, lime, danger, and warning roles with the panel surface. Neutral ribbons use slate; completions use a lime accent; failure ribbons and pending work use soft fills with semantic outlines, while failure endpoint bars use the solid danger token. Labels retain the standard text color. This avoids using dark text-oriented status colors as large tinted areas. Canonical token values remain unchanged. Product fill variables are recalculated in nested theme scopes so PDF appearance can differ from the page theme. PDF capture preserves the resolved fills and outlines.
+The simulator Sankey keeps its product-specific geometry and export behavior. The capture-analysis Sankey now uses the canonical ACE component; see the capture-workflow audit below. Its ribbon fills are defined in `app-theme.css` as blends of canonical slate, lime, danger, and warning roles with the panel surface. Neutral ribbons use slate; completions use a lime accent; failure ribbons and pending work use soft fills with semantic outlines, while failure endpoint bars use the solid danger token. Labels retain the standard text color. This avoids using dark text-oriented status colors as large tinted areas. Canonical token values remain unchanged. Product fill variables are recalculated in nested theme scopes so PDF appearance can differ from the page theme. PDF capture preserves the resolved fills and outlines.
 
 ## Audit findings and changes
 
@@ -52,3 +52,53 @@ Theme tests cover the saved preference, pre-paint bootstrap, dark default, live 
 ## Metric error indicators
 
 MS/TP error statuses reuse the canonical `AceBadge` danger component from `../ace-visual-system/src/components/AceBadge.vue` (copied unchanged into `src/components/AceBadge.vue`). Its soft fill, border and text use semantic danger tokens in both themes. A boxed X is a product-specific decorative glyph, not an upstream icon-library asset. Explicit status text carries the meaning; the badge is noninteractive. This replaces the bare X that could read as multiplication beneath a metric.
+
+## Capture-workflow audit (2026-12-17)
+
+Reviewed `../ace-visual-system` at `9f24ccbae7ff0dcdab4ef34d4cf77e78c2f5621a`.
+The upstream catalog now includes a reusable Sankey (introduced in `52912e1`),
+confirmation patterns and CDL presentation components. CDL-specific components
+are outside this application's capture workflow. The existing token snapshot and
+numeric input remain applicable; no brand swatches were changed.
+
+| Area | Finding / resolution |
+| --- | --- |
+| File selection | Capture and BBMD state import exposed browser-default file buttons. `AppFilePicker` now combines the existing ACE button adapter with a hidden native input, associated format/size guidance, a live filename and same-file reselection. The source catalog has no dedicated file-picker primitive; this is an application adapter, not an upstream component snapshot. |
+| Quantity controls | New retry and outstanding-request quantities now use `AppNumberField`, delegating to canonical `AceNumberInput` with named step controls and required-value handling. MACs, BACnet network numbers and CIDR prefixes remain direct-entry identifiers. Previously documented legacy quantity migrations remain separate work. |
+| Selection filters | Offline-device availability uses the ACE toggle beside behavior/timing configuration; capture filters use the ACE checkbox adapter. Labels and help text have separate accessible associations; focus rings follow shared tokens. |
+| Capture diagram | `lib/sankey.ts` is an unchanged upstream layout snapshot. `AceSankey.vue` retains the canonical appearance with local interactive inspection extensions described in [Sankey investigation](sankey-investigation.md). Raw packet counts use neutral/informational styling, captured protocol errors use danger, destination summaries are disabled because destinations are not outcomes, and the built-in connection-data table is available. |
+| Simulator diagram | Retains its independent request-outcome model and PDF capture. Scroll regions now show a semantic keyboard-focus outline. No raw-packet categorization is applied to simulated queues or outcomes. |
+| Replacement confirmation | Capture-to-diagram replacement uses an ACE-styled native dialog, danger action and Cancel-first focus. Native dialog behavior supplies focus trapping, Escape dismissal and root-theme inheritance. It no longer uses the browser's unthemed `window.confirm` prompt. |
+| Status feedback | Capture recovery uses the canonical warning badge plus its diagnostic text; errors retain semantic danger text and alert roles. |
+| Integration CSS | Application header/footer rules now target only the top-level app header/footer, preventing them from altering canonical component headers and footers. |
+
+Capture grouping/filter choices change the analysis view only. They do not remove
+underlying observations used to configure other tools. Native OS file chooser
+windows remain browser/OS UI; the in-page picker follows the ACE control pattern.
+
+Verification for this pass: 305 tests and the production build pass. Browser
+checks cover keyboard file selection, filename display, disabled states, light
+and dark capture views, native-dialog Cancel/Escape behavior, simulator handoff,
+and mobile overflow. Axe WCAG A/AA checks found no violations on the sampled
+empty/loaded capture views in either theme or the light-theme replacement dialog
+(after theme transitions settled). These are scoped checks, not an application-wide
+accessibility certification. A mixed BACnet/IP + ARP fixture verifies that the
+plot hides the ARP record by default and restores it in the unattributed bucket
+only when requested.
+
+## Sankey investigation pass
+
+Both renderers now use shared interaction marks, inspection state and a themed
+details panel. The ACE capture renderer is a local extension of the reviewed
+component rather than a byte-identical snapshot; the upstream layout is unchanged.
+See [Sankey investigation](sankey-investigation.md) for the behavior and evidence
+semantics. Highlights leave labels readable, keyboard navigation uses a roving
+Tab stop, and mobile details are teleported to the body to remain in the viewport
+even inside animated/transformed tab panels.
+
+Verification: 308 tests and the build pass. Browser checks cover hover, exact
+contributors, pin/close and focus restoration, search, arrow/Enter/Escape keys,
+filter invalidation, simulator failure explanations, touch-sheet bounds and tool
+navigation. Scoped Axe checks found no violations on the inspected capture and
+simulator views. Extracted PDF diagram images before and after pinning have
+identical SHA-256 hashes, confirming that selection does not dim the report.

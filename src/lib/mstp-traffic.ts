@@ -10,5 +10,5 @@ export function mstpPollTargets(device: MstpTrafficDevice, devices: MstpTrafficD
 
 /** pollsPerSecond is per destination. All destinations share the source's queue and token budget. */
 export function mstpOfferedRate(device: MstpTrafficDevice, devices: MstpTrafficDevice[]): number {
-  return device.role === 'poller' ? device.pollsPerSecond * mstpPollTargets(device, devices).length : 0;
+  return device.role === 'poller' && !device.offline ? device.pollsPerSecond * mstpPollTargets(device, devices).length : 0;
 }

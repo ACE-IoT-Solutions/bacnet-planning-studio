@@ -25,6 +25,17 @@ function fixture() {
 }
 
 describe('MS/TP configuration and report', () => {
+  it('exports multiple offline stations, retry policy and the healthy-read baseline comparison', async () => {
+    const config = parseMstpConfig(fixture());
+    config.input.devices[2].offline = true; config.input.devices[3].offline = true;
+    config.input.retryCount = 2; config.input.maxOutstanding = 1;
+    Object.assign(config.input.devices[0], { backoffMode: 'fixed', backoffSeconds: 45, backoffFailureThreshold: 3 });
+    const pdf = await createMstpPdf(config, chart);
+    const content = [...pdf.internal.pages.join('\n').matchAll(/\((.*?)\) Tj/g)].map(m => m[1]).join(' ');
+    for (const text of ['Offline comparison: 2 station', 'All online:', '2 offline:', 'OFFLINE', 'outstanding confirmed requests/source: 1', 'never refreshed']) expect(content).toContain(text);
+    expect(content).toContain('Requester backoff:');
+    expect(content).toContain('Own-request backoff: 45s cooldown after 3 failed retry cycle');
+  });
   it('round trips full settings, disabled schedulers, profiles, routers, and deadlines through JSON', () => {
     const config = parseMstpConfig(fixture());
     expect(parseMstpConfig(JSON.parse(JSON.stringify(config)))).toEqual(config);

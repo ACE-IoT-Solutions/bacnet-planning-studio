@@ -46,5 +46,6 @@ describe('MstpPrimerLabs', () => {
 
     expect(wrapper.text()).toContain('120 unused addresses through 127');
     expect(wrapper.text()).toContain('PFM events / rotation');
+    wrapper.unmount();
   });
 });

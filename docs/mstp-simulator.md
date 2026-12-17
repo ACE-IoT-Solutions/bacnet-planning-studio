@@ -28,7 +28,7 @@ Token rotation statistics come from simulated visits, including outages. Per-dev
 
 Schedule reconfiguration start times and durations, with a three-second starting estimate from the ALC guide. Intervals pause token use at the next safe dispatch boundary; existing frames are not electrically interrupted. Arrivals, processing, queue limits and application deadlines keep running. Overlapping intervals merge for downtime accounting. Membership is fixed: this models bus unavailability/rebuild effects, not the detailed electrical reconfiguration state machine or individual node departure/rejoin. Mean/maximum observed token rotation includes these pauses.
 
-A deterministic unresponsive-recipient setting can make every Nth directed packet attempt fail its buffer enquiry. No application packet is transmitted on that attempt; the link waits its configured short response timeout and passes the token. The application request still has its separate deadline. No hardware retry, invoke-ID concurrency cap, collision, or vendor-specific recovery algorithm is simulated. Generic ARCNET link presets are explicitly scaled approximations, not promised ALC timings.
+A deterministic unresponsive-recipient setting can make every Nth directed packet attempt fail its buffer enquiry. No application packet is transmitted on that attempt; the link waits its configured short response timeout and passes the token. The application request still has its separate deadline. Application timeout retries and outstanding-request limits are configurable; hardware retries, collisions and vendor-specific recovery algorithms are not simulated. Generic ARCNET link presets are explicitly scaled approximations, not promised ALC timings.
 
 ## Independent request schedulers
 
@@ -51,7 +51,73 @@ Mark a station as a router or use **Add router**. A router occupies one MAC and 
 - **External source → local destination:** select an ingress router. Scheduled arrivals enter that router's MS/TP queue and use its token budget. Ingress offered/completed counts and queue current, peak, average, rejections, and timeouts are shown for the router. The interval represents arrivals at the router; external transport time before arrival is excluded.
 - **Local source → external destination:** select an egress router. The source sends to the router and holds the token while the router forwards externally and returns an immediate reply. Configurable external round-trip delay adds to processing delay. This response bypasses the router's token allowance. Forwarded counts and current, peak, and average forwarding in-flight state are reported separately from its MS/TP waiting queue.
 
-Routed NPDU overhead is an adjustable estimate because address encodings vary. External-to-external schedules are rejected because they would bypass this trunk. External bandwidth, IP transmit queues, and concurrency limits are not simulated. Schedulers can select Reply Postponed: an 8-byte link-control reply releases the initiator’s token, then the application response shares the recipient’s FIFO queue and consumes its Max Info Frames allowance. Response queue rejection leaves the initiator waiting for its deadline; late replies still consume wire time. Total processing plus external delay must fit the modeled 250 ms immediate-reply limit; postponed routing may take up to 60 seconds. Application expiry does not cancel physical forwarding already underway.
+Routed NPDU overhead is an adjustable estimate because address encodings vary. External-to-external schedules are rejected because they would bypass this trunk. External bandwidth, IP transmit queues and per-client IP concurrency are not simulated. The configurable outstanding-request limit is shared by the physical MS/TP source. Schedulers can select Reply Postponed: an 8-byte link-control reply releases the initiator’s token, then the application response shares the recipient’s FIFO queue and consumes its Max Info Frames allowance. Response queue rejection leaves the initiator waiting for its deadline; late replies still consume wire time. Total processing plus external delay must fit the modeled 250 ms immediate-reply limit; postponed routing may take up to 60 seconds. Application expiry does not cancel physical forwarding already underway.
+
+Hover or focus on a Sankey bar/ribbon to inspect it, or click/tap to pin queue,
+outcome and contributor details. Search and the connection-data table provide
+alternatives to targeting thin ribbons. See [Sankey investigation](sankey-investigation.md).
+
+## Multiple offline devices and healthy-data freshness
+
+Mark **Offline** on any combination of devices in the device table. The comparison
+shows the selected N-device failure case against the same configuration with all
+devices online. **Set all devices online** clears the selection. Offline stations
+do not originate requests, pass the token, answer requests or emit discovery
+responses. They remain configured polling destinations. MS/TP requests to them
+consume request wire time and the reply-start silence; application timeouts and
+retries can continue after the bus resumes other traffic. ARC156 recipients fail
+the buffer enquiry, so no application packet is sent to them.
+
+Configure **Retries after an in-flight timeout** (0–10) and **Outstanding confirmed
+requests / source** (0–128). Zero outstanding means unlimited; 1 approximates
+serialized polling. The limit is shared by a physical source, including all
+external clients entering one router. Timeout scope still controls whether each
+attempt's deadline includes queue wait or starts after transmission. Retry attempts
+rejoin the source FIFO, consume its queue capacity and token budget, and count as
+separate offered work. Queued expiry never triggers a retry. Defaults remain zero
+retries and unlimited outstanding requests for older configurations.
+
+Each **requesting device** has an **Offline backoff** policy in its device
+configuration. **None (worst case)** is the default, including restored older files.
+**Fixed cooldown** pauses new confirmed polls to a destination after 1–100
+consecutive exhausted retry cycles (default 1), for 1–3,600 seconds (default 30).
+Failure history is shared across that requester's schedules for the same destination;
+a successful confirmed reply resets it. Queue expiry alone does not trigger backoff.
+A final sent attempt whose retry cannot enter a full queue also ends its retry cycle.
+The policy responds to failed requests, so a slow healthy device can trigger it too.
+
+Already queued and in-flight work keeps its deadlines. During cooldown, new polls
+and additional retries to that destination pause; healthy targets remain scheduled.
+Failures completing during an active cooldown do not extend it. Normal scheduled
+polling resumes after cooldown (there is no separate discovery or probe schedule).
+Skipped scheduled polls and cooldown counts are reported separately. Skipped polls
+never enter the queue, so they are excluded from offered/outcome counts and the
+Sankey, while configured demand remains unchanged. Counts persist in reports;
+policy settings persist in browser drafts and downloaded configurations.
+A router's policy applies only to requests it originates, not forwarded external
+clients; those clients' backoff is not currently modeled. External destinations
+are represented at egress-router granularity. The sample covers at most 60 seconds;
+a longer cooldown may not end within it.
+
+The comparison tracks each enabled ReadProperty, ReadPropertyMultiple or legacy
+confirmed-read stream to a healthy local destination from a healthy source.
+It reports the worst stream's mean, time-weighted 95th-percentile, and maximum
+**refresh age**, plus streams never refreshed. Expand individual streams for
+successful update counts and time before the first update. Refresh age means time
+since a successful read completed, not the physical age of a sensor sample.
+The initial cache is unknown: time before the first successful update is reported
+separately and excluded from age statistics. The final interval without another
+update is included. A never-refreshed stream has no numeric age estimate; always
+read that count alongside the age figures. Writes, Who-Is and remote destinations
+do not refresh this local-read dataset.
+
+Devices are offline throughout the sample. The remaining ring is modeled after
+recovery; initial token-loss detection/recovery and
+vendor-specific supervisor algorithms are not simulated. ARC156 reconfiguration
+outages remain separate configurable events. Both cases use the same polling
+schedule and settings. A comparison shortened by the event budget is flagged;
+compare actual sample lengths. Offline selections and retry/concurrency settings
+persist in browser drafts and downloaded JSON. PDF reports include the comparison.
 
 ## Save, restore, and PDF reports
 
@@ -74,7 +140,7 @@ Results precede scheduler and device configuration. Scheduled requests and gener
 - Any observed rejection or timeout is an error, with a color, icon, and explicit status. Queue-limit and backlog indicators use warnings. Idle and raw traffic measurements use informational styling.
 - Request success is completed / (completed + rejected + timed out). Pending requests are excluded. Mean latency and queue wait include successful requests only; expired requests can make these averages look deceptively low, so their exclusion is flagged. Who-Is latency ends at the last broadcast bit, not discovery completion.
 - APDUs/sec counts frames physically transmitted, including late replies and I-Am. It is distinct from successful request throughput. Wire occupancy counts serialized frame bits, token traffic, and amortized maintenance; it excludes silent waits. High occupancy warns at 90%; mean latency near a whole-transaction deadline warns at 80%. These are planning thresholds, not protocol limits.
-- Queue depth counts waiting work per station, excluding in-flight work. The whole-transaction deadline includes queue wait. Reply-only deadlines start at the last confirmed request bit. Expired work is not retried, and application expiry cannot interrupt bytes already being sent.
+- Queue depth counts waiting work per station, excluding in-flight work. The whole-transaction deadline includes queue wait. Reply-only deadlines start at the last confirmed request bit. In-flight confirmed requests may retry up to the configured count, rejoining the source FIFO with a new deadline; queued expiry does not retry. Each attempt is counted separately in offered/outcome totals. Application expiry cannot interrupt bytes already being sent.
 - The discovery metric counts physically sent I-Am versus expected responses after actual Who-Is transmissions. A late I-Am can be physically sent while also counted as expired work.
 
 The deterministic simulation starts empty and samples at most 60 seconds or 200,000 events. Arrivals use a half-open sample window; completions at its end count. Longer estimate windows project the observed completion rate. Counts and queue depths always describe the displayed sample. Future schedules may offer no work in that sample. The optional unconstrained token-budget reference includes expected discovery fan-out and mixed frame sizes; it is not a successful request capacity guarantee.
@@ -85,4 +151,4 @@ Protocol background: [BACnet-stack discussion of I-Am token use](https://sourcef
 
 ## Packet capture import
 
-Choose **Import packet capture** to read an MS/TP or BACnet/IP PCAP/PCAPNG entirely in a browser Web Worker using `ot-pcap-processor` 0.4.1 compiled to WebAssembly. IP-side captures require a trunk network selection and model only its externally visible traffic; serial settings remain assumptions. Imports default to heuristic workload families by service, source role and traffic direction; expand a family to edit its individual schedules, or select detailed grouping. Review devices, router evidence, intervals, APDU sizes and unsupported frames before replacing the simulation. Mean/median interval and one-off/continuous choices are available. Baud rate and application queue/timeout settings remain reviewable assumptions. Capture evidence is saved with JSON, browser drafts and PDF reports. See [capture inference and build details](mstp-capture-integration.md).
+Open **Packet Capture** (or **Analyze packet capture** from the simulator) to read an MS/TP or BACnet/IP PCAP/PCAPNG entirely in a browser Web Worker using `ot-pcap-processor` 0.4.1 compiled to WebAssembly. First inspect observed traffic in the capture Sankey, then choose **Configure MS/TP simulator**. Its separate request-outcome Sankey continues to show simulated queues and failures. IP-side captures require a trunk network selection and model only its externally visible traffic; serial settings remain assumptions. Imports default to heuristic workload families by service, source role and traffic direction; expand a family to edit its individual schedules, or select detailed grouping. Review devices, router evidence, intervals, APDU sizes and unsupported frames before replacing the simulation. Mean/median interval and one-off/continuous choices are available. Baud rate and application queue/timeout settings remain reviewable assumptions. Capture evidence is saved with JSON, browser drafts and PDF reports. See [capture inference and build details](mstp-capture-integration.md).

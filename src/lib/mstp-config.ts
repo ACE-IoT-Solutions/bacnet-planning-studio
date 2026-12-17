@@ -93,7 +93,9 @@ export function parseMstpConfig(raw: unknown, options: { draft?: boolean } = {})
   const devices = source.devices.map(raw => {
     const d = object(raw);
     return { id: id(d.id), name: text(d.name), mac: number(d.mac), kind: choice(d.kind ?? 'device', ['device', 'router'] as const),
-      role: choice(d.role, ['poller', 'listener', 'responder'] as const), targetMac: number(d.targetMac),
+      role: choice(d.role, ['poller', 'listener', 'responder'] as const), offline: d.offline === undefined ? false : boolean(d.offline), targetMac: number(d.targetMac),
+      backoffMode: choice(d.backoffMode ?? 'none', ['none', 'fixed'] as const), backoffSeconds: number(d.backoffSeconds ?? 30),
+      backoffFailureThreshold: number(d.backoffFailureThreshold ?? 1),
       targetMode: choice(d.targetMode ?? 'single', ['single', 'all'] as const), pollsPerSecond: number(d.pollsPerSecond),
       maxInfoFrames: d.maxInfoFrames === null ? null : number(d.maxInfoFrames),
       profileId: d.profileId === undefined ? undefined : text(d.profileId), timingRecordId: d.timingRecordId === undefined ? undefined : text(d.timingRecordId),
@@ -121,7 +123,8 @@ export function parseMstpConfig(raw: unknown, options: { draft?: boolean } = {})
     confirmed: boolean(source.confirmed), requestBytes: number(source.requestBytes), responseBytes: number(source.responseBytes),
     npduBytes: number(source.npduBytes), replyDelayMs: number(source.replyDelayMs), tokenUseDelayMs: number(source.tokenUseDelayMs),
     usageTimeoutMs: number(source.usageTimeoutMs), durationSeconds: number(source.durationSeconds), queueDepth: number(source.queueDepth ?? 100),
-    timeoutMs: number(source.timeoutMs ?? 3000), timeoutScope: choice(source.timeoutScope ?? 'transaction', ['transaction', 'reply'] as const), devices, schedulers };
+    timeoutMs: number(source.timeoutMs ?? 3000), timeoutScope: choice(source.timeoutScope ?? 'transaction', ['transaction', 'reply'] as const),
+    retryCount: number(source.retryCount ?? 0), maxOutstanding: number(source.maxOutstanding ?? 0), devices, schedulers };
   const capture = parseCaptureEvidence(file.capture);
   // Older capture imports kept client identity only in their evidence. Recover
   // it without asking users to ingest again; explicit edits (including blank) win.

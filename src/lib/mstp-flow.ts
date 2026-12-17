@@ -19,23 +19,25 @@ export function mstpFlow(queue: MstpQueue, scope: FlowScope = 'scheduled') {
 }
 
 export interface FlowNode { id: string; label: string; stage: number; count: number; tone: string; x: number; y: number; height: number }
-export interface FlowLink { source: string; target: string; count: number; tone: string; sy: number; ty: number; height: number; sx: number; tx: number; path: string }
+export interface FlowLink { source: string; target: string; count: number; tone: string; sy: number; ty: number; height: number; sx: number; tx: number; path: string; contributions: {targetIndex:number;count:number}[] }
 /** Aggregate actual request outcomes into an acyclic source -> queue -> dispatch -> outcome graph. */
 export function mstpFlowGraph(queue: MstpQueue, input: MstpThroughputInput, scope: FlowScope, allNodes = false, sourceDetail: FlowSourceDetail = 'grouped') {
   const nodeMap = new Map<string, Omit<FlowNode, 'x' | 'y' | 'height'>>();
-  const edgeMap = new Map<string, { source: string; target: string; count: number; tone: string }>();
+  const edgeMap = new Map<string, { source: string; target: string; count: number; tone: string; contributions:{targetIndex:number;count:number}[] }>();
   function node(id: string, label: string, stage: number, tone = 'neutral') {
     if (!nodeMap.has(id)) nodeMap.set(id, { id, label, stage, tone, count: 0 });
     return id;
   }
+  let targetIndex = -1;
   function edge(source: string, target: string, count: number, tone = 'neutral') {
     if (!count) return;
     const key = `${source}>${target}:${tone}`;
     const existing = edgeMap.get(key);
-    if (existing) existing.count += count;
-    else edgeMap.set(key, { source, target, count, tone });
+    if (existing) { existing.count += count; existing.contributions.push({targetIndex,count}); }
+    else edgeMap.set(key, { source, target, count, tone, contributions:[{targetIndex,count}] });
   }
   for (const t of queue.targets) {
+    targetIndex++;
     if (!t.offered || scope === 'scheduled' && t.service === 'i-am' || scope === 'discovery' && t.service !== 'i-am') continue;
     const device = input.devices.find(d => d.id === t.sourceId)!;
     const scheduler = input.schedulers?.find(s => String(s.id) === t.schedulerId);

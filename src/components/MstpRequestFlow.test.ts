@@ -14,7 +14,7 @@ describe('request-flow source granularity', () => {
     const result = calculateMstpThroughput(input);
     if (!result.valid) throw new Error(result.errors.join(' '));
     const view = mount(MstpRequestFlow, { props: { input, queue: result.queue } });
-    const labels = () => view.findAll('g text title').map(n => n.text());
+    const labels = () => view.findAll('g[data-sankey-kind="node"]').map(n => n.attributes('aria-label') ?? '');
     expect(labels().some(s => s.startsWith('External via Router A:'))).toBe(true);
     await view.get('[aria-label="Request flow source detail"]').setValue('external');
     expect(labels().some(s => s.startsWith('192.0.2.2:47808:'))).toBe(true);

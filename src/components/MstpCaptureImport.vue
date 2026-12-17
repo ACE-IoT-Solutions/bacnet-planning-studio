@@ -1,9 +1,8 @@
 <template>
-  <AppButton @click="open">Import packet capture</AppButton>
+  <AppButton :disabled="!decoded || busy || !(decoded.frames.length || decoded.ipFrames?.length)" @click="open">Configure MS/TP simulator</AppButton>
   <dialog ref="dialog" class="nmap-import-dialog capture-dialog" :class="{ 'capture-dialog--preview': preview }" aria-labelledby="capture-import-title" @close="cancelRead">
     <div class="pdf-export-dialog-header"><div><p class="eyebrow">MS/TP CAPTURE IMPORT</p><h3 id="capture-import-title">Build a trunk from a capture</h3></div><button class="pdf-dialog-close" type="button" aria-label="Close capture import" @click="dialog?.close()">×</button></div>
-    <p class="pdf-export-description">Read an MS/TP or BACnet/IP PCAP/PCAPNG locally. For an IP-side router capture, select the trunk network whose external traffic you want to model. Review devices and workloads before applying.</p>
-    <label class="bbmd-state-file-picker"><span>Packet capture (up to 64 MiB)</span><input type="file" accept=".pcap,.pcapng,.cap" aria-label="MS/TP packet capture" @change="readFile"></label>
+    <p class="pdf-export-description">Use the analyzed MS/TP or BACnet/IP capture. For an IP-side router capture, select the trunk network whose external traffic you want to model. Review devices and workloads before applying.</p>
     <p v-if="busy || notice" role="status">{{ busy ? 'Reading capture locally…' : notice }}</p>
     <p v-if="!decoded && !busy && !error" class="nmap-import-empty">Choose a packet capture to preview its trunk and workloads.</p>
     <p v-if="error || inferred?.error" role="alert" class="capture-error">{{ error || inferred?.error }}</p>
@@ -42,20 +41,25 @@
   </dialog>
 </template>
 <script setup lang="ts">
-import { computed, ref, reactive, watch, onBeforeUnmount } from 'vue';
+import { computed, ref, reactive, watch, nextTick } from 'vue';
+import { useCaptureSession } from '../composables/useCaptureSession';
 import AppButton from './AppButton.vue';
+import type { CaptureScope } from '../lib/capture-analysis';
+const props = defineProps<{ scope?: CaptureScope }>();
 import { inferIpMstpCapture, ipCaptureNetworks } from '../lib/mstp-ip-capture';
-import { captureRecoveryWarnings, inferMstpCapture, type DecodedCapture, type CaptureOptions } from '../lib/mstp-capture';
+import { captureRecoveryWarnings, inferMstpCapture, type CaptureOptions } from '../lib/mstp-capture';
 import { mstpWorkloadGroups, mstpWorkloadSummary, type MstpWorkloadGroup } from '../lib/mstp-workload-groups';
 import { parseMstpConfig, type MstpConfig } from '../lib/mstp-config';
 import { calculateMstpThroughput } from '../lib/mstp-throughput';
 const emit = defineEmits<{ apply: [config: MstpConfig] }>();
-const dialog = ref<HTMLDialogElement | null>(null), decoded = ref<DecodedCapture | null>(null);
-const busy = ref(false), error = ref(''), notice = ref(''), filename = ref(''), sha256 = ref(''), limit = ref(100);
+const dialog = ref<HTMLDialogElement | null>(null);
+const { decoded, busy, filename, sha256, cancel: cancelRead } = useCaptureSession();
+const notice = computed(() => decoded.value ? `Decoded by ot-pcap-processor ${decoded.value.version}. ${filename.value} stays in memory while you switch tools.` : '');
+const limit = ref(100), error = ref('');
 const recoveryWarnings = computed(() => decoded.value ? captureRecoveryWarnings(decoded.value) : []);
 const options = reactive<CaptureOptions>({ interfaceId: 0, baudRate: 38400, intervalStatistic: 'mean', includeSingletons: true, repeat: true, grouping: 'aggressive', perspective: 'mstp', network: null, routerEndpoint: null, routerMac: 0, includeGlobalBroadcasts: true });
 const manualNetwork = ref(false);
-let worker: Worker | null = null, generation = 0;
+
 const nativeInterfaces = computed(() => decoded.value?.interfaces.filter(i => i.linkType === 165).map(i => ({ ...i, count: decoded.value!.frames.filter(f => f.interface === i.id).length })) ?? []);
 const ipInterfaces = computed(() => decoded.value?.ipInterfaces?.map(i => ({ ...i, count: decoded.value!.ipFrames!.filter(f => f.interface === i.id).length })) ?? []);
 const interfaces = computed(() => options.perspective === 'ip' ? ipInterfaces.value : nativeInterfaces.value);
@@ -81,35 +85,24 @@ const groups = computed(() => preview.value ? mstpWorkloadGroups(preview.value.c
 function groupSummary(group: MstpWorkloadGroup) { return mstpWorkloadSummary(group, preview.value!.config.input.devices, preview.value!.config.input.durationSeconds); }
 function groupRequests(group: MstpWorkloadGroup) { const ids = new Set(group.members.map(s => s.id)); return preview.value!.evidence.workloads.filter(w => ids.has(w.id)).reduce((sum, w) => sum + w.count, 0); }
 const validationErrors = computed(() => { if (!preview.value) return []; const r = calculateMstpThroughput(preview.value.config.input); return r.valid ? [] : r.errors; });
-function open() { error.value = ''; dialog.value?.showModal(); }
-function cancelRead() { generation++; worker?.terminate(); worker = null; busy.value = false; }
-async function readFile(event: Event) {
-  const file = (event.target as HTMLInputElement).files?.[0]; if (!file) return;
-  cancelRead(); const current = generation;
-  decoded.value = null; error.value = ''; notice.value = ''; limit.value = 100; options.network = null; options.routerEndpoint = null; manualNetwork.value = false;
-  if (file.size > 64 * 1024 * 1024) { error.value = 'Choose a capture no larger than 64 MiB.'; return; }
-  busy.value = true; filename.value = file.name;
-  try {
-    const buffer = await file.arrayBuffer(); if (current !== generation) return;
-    worker = new Worker(new URL('../lib/mstp-capture.worker.ts', import.meta.url), { type: 'module' });
-    worker.onmessage = event => {
-      if (current !== generation) return;
-      busy.value = false; worker?.terminate(); worker = null;
-      if (event.data.error) { error.value = event.data.error; return; }
-      decoded.value = event.data.decoded; sha256.value = event.data.sha256;
-      options.perspective = nativeInterfaces.value.some(i => i.count > 0) ? 'mstp' : 'ip';
-      options.interfaceId = interfaces.value.find(i => i.count > 0)?.id ?? 0;
-      if (!interfaces.value.some(i => i.count > 0)) error.value = 'No supported MS/TP or BACnet/IP packets were found in this capture.';
-      else if (inferred.value?.error) error.value = inferred.value.error;
-      else notice.value = `Decoded by ot-pcap-processor ${decoded.value!.version}. The capture stays on your computer.`;
-    };
-    worker.onerror = () => { busy.value = false; error.value = 'The capture decoder could not start. Close this dialog and try again.'; worker?.terminate(); worker = null; };
-    worker.postMessage(buffer, [buffer]);
-  } catch (e) { busy.value = false; error.value = e instanceof Error ? e.message : String(e); }
+async function open() {
+  error.value = '';
+  if (props.scope && props.scope !== 'all') {
+    const [kind, id] = props.scope.split(':');
+    options.perspective = kind === 'ip' ? 'ip' : 'mstp';
+    await nextTick(); options.interfaceId = Number(id);
+  }
+  dialog.value?.showModal();
 }
-function apply() { if (!preview.value) return; try { emit('apply', parseMstpConfig(preview.value.config)); dialog.value?.close(); decoded.value = null; } catch (e) { error.value = e instanceof Error ? e.message : String(e); } }
+watch(decoded, value => {
+  if (!value) return;
+  options.network = null; options.routerEndpoint = null; manualNetwork.value = false; limit.value = 100;
+  options.perspective = value.interfaces.some(i => value.frames.some(f => f.interface === i.id)) ? 'mstp' : 'ip';
+  options.interfaceId = interfaces.value.find(i => i.count > 0)?.id ?? 0;
+}, { immediate: true });
+function apply() { if (!preview.value) return; try { emit('apply', parseMstpConfig(preview.value.config)); dialog.value?.close(); } catch (e) { error.value = e instanceof Error ? e.message : String(e); } }
 function seconds(value: number | null) { return value === null ? 'Once' : `${value.toFixed(3)} s`; }
-onBeforeUnmount(cancelRead);
+
 </script>
 <style scoped>
 .capture-dialog { max-height: calc(100dvh - 2rem); }

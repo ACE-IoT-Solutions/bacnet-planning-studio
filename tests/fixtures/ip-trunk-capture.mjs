@@ -63,3 +63,11 @@ export function makeIpTrunkPcapng() {
   for (const b of blocks) { bytes.set(b,offset); offset += b.length; }
   return bytes;
 }
+
+// A genuine non-BACnet Ethernet ARP request appended to the BACnet/IP sample.
+export function makeIpTrunkCaptureWithOther() {
+  const original = makeIpTrunkCapture();
+  const arp = new Uint8Array([...Array(6).fill(255),2,2,2,2,2,2,8,6,0,1,8,0,6,4,0,1,2,2,2,2,2,2,10,0,0,2,0,0,0,0,0,0,10,0,0,1]);
+  const bytes = new Uint8Array(original.length + 16 + arp.length), view = new DataView(bytes.buffer);
+  bytes.set(original); view.setUint32(original.length, 12, true); view.setUint32(original.length + 8, arp.length, true); view.setUint32(original.length + 12, arp.length, true); bytes.set(arp, original.length + 16); return bytes;
+}

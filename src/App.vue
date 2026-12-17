@@ -38,6 +38,10 @@
         </svg>
         Diagram Builder
       </button>
+      <button id="tab-capture" class="tab-btn" :class="{ active: activeTab === 'capture' }" role="tab" :aria-selected="activeTab === 'capture'" aria-controls="panel-capture" @click="setActiveTab('capture')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3h11l5 5v13H4z" /><path d="M14 3v6h6M7 14h3l2-3 2 6 2-3h2" /></svg>
+        Packet Capture
+      </button>
       <button id="tab-calculator" class="tab-btn" :class="{ active: activeTab === 'calculator' }" role="tab" :aria-selected="activeTab === 'calculator'" aria-controls="panel-calculator" @click="setActiveTab('calculator')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <rect x="4" y="4" width="16" height="16" rx="2" ry="2"></rect>
@@ -80,6 +84,9 @@
     <div id="panel-diagram" v-show="activeTab === 'diagram'" class="page-tab" :class="{ active: activeTab === 'diagram' }" role="tabpanel" aria-labelledby="tab-diagram">
       <NetworkDiagramPage />
     </div>
+    <div id="panel-capture" v-show="activeTab === 'capture'" class="page-tab" :class="{ active: activeTab === 'capture' }" role="tabpanel" aria-labelledby="tab-capture">
+      <CaptureAnalysisPage />
+    </div>
     <div id="panel-calculator" v-show="activeTab === 'calculator'" class="page-tab" :class="{ active: activeTab === 'calculator' }" role="tabpanel" aria-labelledby="tab-calculator">
       <CalculatorPage :mode="calculatorMode" @update:mode="setCalculatorMode" />
     </div>
@@ -113,6 +120,7 @@
 <script setup lang="ts">
 import { ref, provide, onMounted, onUnmounted, watch } from 'vue';
 import CalculatorPage from './components/CalculatorPage.vue';
+import CaptureAnalysisPage from './components/CaptureAnalysisPage.vue';
 import PrimerPage from './components/PrimerPage.vue';
 import QuizPage from './components/QuizPage.vue';
 import PlannerPage from './components/PlannerPage.vue';
@@ -130,7 +138,7 @@ interface LogEntry {
   timestamp: string;
 }
 
-type AppTab = 'calculator' | 'primer' | 'planner' | 'diagram' | 'quiz' | 'glossary';
+type AppTab = 'calculator' | 'primer' | 'planner' | 'diagram' | 'quiz' | 'glossary' | 'capture';
 const activeTab = ref<AppTab>('planner');
 const calculatorMode = ref<'ip' | 'mstp'>('ip');
 const glossaryTarget = ref<string | null>(null);
@@ -142,7 +150,7 @@ const SIGNUP_SEEN_KEY = 'ace-updates-signup-seen-v1';
 // Synchronize hash to activeTab
 const updateTabFromHash = () => {
   const [tab, target] = window.location.hash.replace('#', '').split('/');
-  if (tab === 'calculator' || tab === 'primer' || tab === 'planner' || tab === 'diagram' || tab === 'quiz' || tab === 'glossary') {
+  if (tab === 'calculator' || tab === 'primer' || tab === 'planner' || tab === 'diagram' || tab === 'quiz' || tab === 'glossary' || tab === 'capture') {
     activeTab.value = tab;
     if (tab === 'calculator') calculatorMode.value = target === 'mstp' ? 'mstp' : 'ip';
     glossaryTarget.value = tab === 'glossary' && target ? decodeURIComponent(target) : null;

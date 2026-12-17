@@ -65,7 +65,7 @@ export interface MstpStream {
   externalReplyDelayMs?: number;
 }
 export function mstpStreams(input: MstpThroughputInput): MstpStream[] {
-  if (input.schedulers !== undefined) return input.schedulers.filter(s => s.enabled).map(s => {
+  if (input.schedulers !== undefined) return input.schedulers.filter(s => s.enabled && !input.devices.find(d => d.id === s.sourceId)?.offline).map(s => {
     const targets = s.service === 'who-is' ? [input.protocol === 'arc156' ? 0 : 255] : s.targetMode === 'all'
       ? input.devices.filter(d => d.id !== s.sourceId).map(d => d.mac).sort((a, b) => a - b) : [s.targetMac];
     return { id: String(s.id), name: s.name, sourceId: s.sourceId, service: s.service, targets,
@@ -78,7 +78,7 @@ export function mstpStreams(input: MstpThroughputInput): MstpStream[] {
       routingRouterId: s.targetMode === 'external' ? input.devices.find(d => d.mac === s.targetMac)?.id : s.sourceId,
       externalReplyDelayMs: s.targetMode === 'external' ? s.externalReplyDelayMs ?? 10 : 0 };
   });
-  const active = input.devices.filter(d => d.role === 'poller' && d.pollsPerSecond > 0);
+  const active = input.devices.filter(d => !d.offline && d.role === 'poller' && d.pollsPerSecond > 0);
   return active.map((d, index) => {
     const intervalMs = 1000 / mstpOfferedRate(d, input.devices);
     return { id: `legacy-${d.id}`, name: d.name, sourceId: d.id, service: 'custom', targets: mstpPollTargets(d, input.devices),
@@ -112,13 +112,14 @@ export function mstpSchedulerLoads(input: MstpThroughputInput) {
     stream.targets.forEach(mac => source.targets.add(mac));
     if ((input.protocol === 'arc156' || stream.replyMode === 'postponed') && stream.confirmed) for (const mac of stream.targets) {
       const device = input.devices.find(d => d.mac === mac)!;
+      if (device.offline) continue;
       const target = loads.get(device.id)!;
       target.rate += rate / stream.targets.length;
       target.time += rate / stream.targets.length * (input.protocol === 'arc156' ? arc156PacketMs(stream.responseBytes, stream.npduBytes) + arc156UnicastOverheadMs(input.arc156!) : (stream.responseBytes + stream.npduBytes + 10) * 10000 / input.baudRate + 40000 / input.baudRate);
       target.targets.add(input.devices.find(d => d.id === stream.sourceId)!.mac);
     }
     if (stream.service === 'who-is') for (const device of input.devices) {
-      if (device.id === stream.sourceId || device.role === 'responder') continue;
+      if (device.offline || device.id === stream.sourceId || device.role === 'responder') continue;
       const multiplier = stream.whoIsReplyMacs === undefined ? 1 : stream.whoIsReplyMacs.filter(mac => mac === device.mac).length;
       if (!multiplier) continue;
       const target = loads.get(device.id)!;

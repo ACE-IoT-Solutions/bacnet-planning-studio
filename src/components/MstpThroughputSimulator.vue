@@ -11,7 +11,7 @@
       <label>Simulation name<input v-model="simulationTitle" maxlength="160" aria-label="Simulation name"></label>
       <AppButton :disabled="!result.valid" @click="saveConfig">Save configuration</AppButton>
       <AppButton :disabled="loadingConfig" @click="configFile?.click()">{{ loadingConfig ? 'Restoring…' : 'Restore configuration' }}</AppButton>
-      <MstpCaptureImport @apply="applyCaptureConfig" />
+      <AppButton @click="openCaptureAnalysis">Analyze packet capture</AppButton>
       <AppButton @click="resetDialog?.showModal()">Reset configuration</AppButton>
       <AppButton :disabled="!result.valid || exportingPdf" @click="pdfDialog?.open()">{{ exportingPdf ? 'Building PDF…' : 'Export PDF' }}</AppButton>
       <input ref="configFile" type="file" class="sr-only" tabindex="-1" accept="application/json,.json" aria-label="Restore MS/TP configuration file" @change="restoreConfig">
@@ -37,6 +37,8 @@
         <label>Estimate window (seconds)<input v-model.number="settings.durationSeconds" type="number" min="1" max="86400"></label>
         <label>Queue depth / device<input v-model.number="settings.queueDepth" aria-label="Queue depth per device" type="number" min="1" max="1000"></label>
         <label>Transaction timeout (ms)<input v-model.number="settings.timeoutMs" aria-label="Transaction timeout" type="number" min="1" max="60000" ></label>
+        <AppNumberField v-model="settings.retryCount" label="Retries after an in-flight timeout" aria-label="Request retry count" :min="0" :max="10" />
+        <AppNumberField v-model="settings.maxOutstanding" label="Outstanding confirmed requests / source" aria-label="Outstanding requests per source" :min="0" :max="128" hint="0 = unlimited; 1 = serialized polling" />
         <label>Timeout scope<select v-model="settings.timeoutScope" aria-label="Timeout scope"><option value="transaction">Whole transaction, including queue wait</option><option value="reply">Reply wait after request transmission</option></select></label>
       </div></fieldset>
     </div>
@@ -87,8 +89,9 @@
       </div>
       <p class="field-hint">Queue sample: {{ number(result.queue.sampleSeconds) }} seconds · {{ result.queue.offered }} total work items = {{ result.queue.completed }} completed + {{ result.queue.rejected }} rejected + {{ result.queue.timedOut }} timed out + {{ result.queue.pending }} pending. Totals include automatic I-Am. {{ result.queue.projected ? 'Longer windows project the observed request completion rate.' : '' }} {{ result.queue.eventLimitReached ? 'Sample shortened by the event budget; it may not represent sustained behavior.' : '' }}</p>
       <MstpRequestFlow ref="requestFlow" :queue="result.queue" :input="{ ...settings, devices, schedulers }" />
-      <details v-if="!isArc"><summary>Unconstrained token-budget reference</summary><p class="field-hint">Estimated rotation {{ number(result.rotationMs) }} ms · {{ number(result.capacity) }} work items/sec with every participating sender continuously backlogged. Includes expected discovery fan-out and mixed frame sizes, but excludes queue limits and deadlines. This reference is not the successful request rate.</p></details>
+      <details v-if="!isArc"><summary>Unconstrained token-budget reference</summary><p class="field-hint">Estimated rotation {{ number(result.rotationMs) }} ms · {{ number(result.capacity) }} work items/sec with every participating sender continuously backlogged. Includes expected discovery fan-out and mixed frame sizes, but assumes successful exchanges and excludes queue limits, deadlines, offline reply waits, retries and outstanding-request limits. Use the sampled comparison for failure scenarios. This reference is not the successful request rate.</p></details>
     </div>
+    <MstpOfflineComparison v-if="result.valid" :input="simulationInput" :queue="result.queue" />
     <DeviceTimingLibrary :profiles="profiles" />
     <MstpSchedulerEditor :duration-seconds="settings.durationSeconds" :protocol="settings.protocol" :schedulers="schedulers" :devices="devices" :results="result.valid ? result.queue.schedulers : undefined" @add="addScheduler" @remove="removeScheduler" />
 
@@ -96,6 +99,7 @@
     <div class="mstp-device-heading"><div><h3>Devices & token budgets</h3><p class="field-hint">Listening token holders can answer reads and queue discovery I-Am. Non-token responders can answer directed reads but cannot originate I-Am without a proxy.</p></div>
 
     </div>
+    <AppButton size="sm" @click="devices.forEach(d => d.offline = false)">Set all devices online</AppButton>
     <AppButton size="sm" :disabled="devices.length >= (isArc ? 99 : 128)" @click="addRouter">Add router</AppButton>
     <p class="field-hint">Scroll the table horizontally to see all settings and statistics.</p>
     <div class="mstp-table-wrap" role="region" aria-label="MS/TP device settings and statistics" tabindex="0"><table class="mstp-device-table">
@@ -105,6 +109,15 @@
         <td><input v-model="device.name" :aria-label="`Device ${index + 1} name`"><select v-model="device.kind" :aria-label="`Device ${index + 1} kind`"><option value="device">Device</option><option value="router">Router</option></select><small v-if="result.valid" class="mstp-row-hint">Read replies: {{ number(isArc ? (queueDeviceResult(device.id)?.responses.sent ?? 0) / result.queue.sampleSeconds : incomingReplies.get(device.mac) ?? 0) }}/sec · I-Am: {{ queueDeviceResult(device.id)?.iamSent ?? 0 }}</small><small v-if="isArc && result.valid" class="mstp-row-hint">Reply queue: {{ queueDeviceResult(device.id)?.responses.waiting ?? 0 }} waiting · {{ queueDeviceResult(device.id)?.responses.rejected ?? 0 }} rejected</small></td>
         <td><input v-model.number="device.mac" :aria-label="`Device ${index + 1} MAC`" type="number" :min="isArc ? 1 : 0" :max="isArc ? 255 : device.role === 'responder' ? 254 : 127"></td>
         <td><select v-model="device.role" :aria-label="`Device ${index + 1} behavior`"><option value="poller">Can initiate requests</option><option value="listener">Listening (token holder)</option><option v-if="!isArc" value="responder">Responder (no token)</option></select>
+          <AceToggle class="mstp-device-availability" :model-value="!!device.offline" label="Offline" :aria-label="`Device ${index + 1} offline`" @update:model-value="device.offline = $event" />
+          <details><summary>Requester offline backoff · {{ device.backoffMode === 'fixed' ? `${device.backoffSeconds ?? 30} s` : 'None' }}</summary>
+            <label>Offline backoff<select :value="device.backoffMode ?? 'none'" :aria-label="`Device ${index + 1} offline backoff`" @change="device.backoffMode = ($event.target as HTMLSelectElement).value as 'none' | 'fixed'"><option value="none">None (worst case)</option><option value="fixed">Fixed cooldown</option></select></label>
+            <template v-if="device.backoffMode === 'fixed'">
+              <AppNumberField :model-value="device.backoffSeconds ?? 30" label="Cooldown (seconds)" :aria-label="`Device ${index + 1} backoff seconds`" :min="1" :max="3600" @update:model-value="device.backoffSeconds = $event" />
+              <AppNumberField :model-value="device.backoffFailureThreshold ?? 1" label="Failed retry cycles before cooldown" :aria-label="`Device ${index + 1} backoff failure threshold`" :min="1" :max="100" @update:model-value="device.backoffFailureThreshold = $event" />
+            </template>
+            <small class="mstp-row-hint">Applies to this device’s own confirmed requests, per destination across schedules. Forwarded external requests are unaffected. Existing queued work keeps its deadlines; new polls pause until cooldown ends.</small>
+          </details>
           <details><summary>Response profile & timing</summary><label>Device profile<select v-model="device.profileId" :aria-label="`Device ${index + 1} timing profile`" @change="selectDeviceProfile(device)"><option value="">Unspecified / default</option><option v-for="p in compatibleProfiles" :key="p.id" :value="p.id">{{ p.vendor }} · {{ p.model }}</option></select></label>
           <label>Timing record<select v-model="device.timingRecordId" :aria-label="`Device ${index + 1} timing record`"><option value="">Automatic by service</option><option v-for="r in profileRecords(device)" :key="r.id" :value="r.id">{{ r.service }} · {{ r.evidence }} · {{ r.basis }}</option></select></label>
           <label>Statistic<select v-model="device.timingStatistic" :aria-label="`Device ${index + 1} timing statistic`"><option value="reported">Reported value</option><option value="minimum">Sample minimum</option><option value="maximum">Sample maximum</option><option value="mean">Sample mean</option><option value="median">Sample median</option></select></label>
@@ -116,7 +129,7 @@
         <td class="mstp-completed" :class="{ 'mstp-warning': deviceResult(device.id)?.limited }">{{ result.valid ? number(isArc ? (queueDeviceResult(device.id)?.packetsSent ?? 0) / result.queue.sampleSeconds : queueDeviceResult(device.id)?.completedPerSecond ?? 0) : '—' }}</td>
         <td class="mstp-device-latency" :class="{ 'mstp-warning': deviceResult(device.id)?.limited }">{{ latency(queueDeviceResult(device.id)?.meanLatencyMs) }}</td>
         <td class="mstp-queue-stat">{{ result.valid ? `${queueDeviceResult(device.id)?.rejected ?? 0} / ${queueDeviceResult(device.id)?.timedOut ?? 0}` : '—' }}</td>
-        <td class="mstp-queue-stat">{{ result.valid ? `${queueDeviceResult(device.id)?.waiting ?? 0} / ${queueDeviceResult(device.id)?.peakDepth ?? 0}` : '—' }}</td>
+        <td class="mstp-queue-stat">{{ result.valid ? `${queueDeviceResult(device.id)?.waiting ?? 0} / ${queueDeviceResult(device.id)?.peakDepth ?? 0}` : '—' }}<small v-if="result.valid && result.queue.backoff.destinations.some(d => d.sourceId === device.id)" class="mstp-row-hint">{{ result.queue.backoff.destinations.filter(d => d.sourceId === device.id).reduce((sum, d) => sum + d.suppressed, 0) }} polls skipped by backoff</small></td>
       </tr></tbody>
     </table></div>
     <p v-if="!isArc" class="field-hint">Each initiated read uses one frame from the source’s token budget; its immediate reply bypasses the target’s queue and token budget. Who-Is and I-Am each consume one information frame on their respective senders. All schedulers and generated messages share the sender’s one FIFO queue. Device work/latency includes I-Am; scheduler request latency excludes it. Blank Info Frames uses the trunk default.</p>
@@ -131,7 +144,7 @@
           <p>External egress: {{ queueDeviceResult(router.id)!.router.egressForwarded }} requests forwarded · {{ queueDeviceResult(router.id)!.router.forwardingInFlight }} forwarding in flight · {{ queueDeviceResult(router.id)!.router.peakForwarding }} peak · {{ number(queueDeviceResult(router.id)!.router.meanForwarding) }} average in flight.</p>
         </template>
       </article>
-      <p class="field-hint">{{ isArc ? 'ARC156' : 'MS/TP' }} queue depth is waiting work for the router’s own token visits. External forwarding is shown separately; it is in-flight forwarding state, not a simulated IP transmit queue. External link bandwidth/concurrency is not modeled. Reply Postponed queues replies on the router’s token. Routed header sizes are adjustable estimates.</p>
+      <p class="field-hint">{{ isArc ? 'ARC156' : 'MS/TP' }} queue depth is waiting work for the router’s own token visits. External forwarding is shown separately; it is in-flight forwarding state, not a simulated IP transmit queue. External bandwidth and per-client IP concurrency are not modeled; the confirmed-request limit is shared by the physical source. Reply Postponed queues replies on the router’s token. Routed header sizes are adjustable estimates.</p>
     </section>
     <p v-if="isArc" class="field-hint">ARC156 requests, replies and I-Am each consume their sender’s one-packet token visit. The reply shares its responder’s FIFO queue with locally initiated traffic. A full reply queue drops that response; late application replies still consume wire time. Queue limits include response packets, while work-item totals count originating requests and I-Am only.</p>
     <details class="mstp-assumptions"><summary>How to interpret these estimates</summary>
@@ -140,7 +153,7 @@
       <p v-if="!isArc">External source requests are queued on their selected ingress router. External destinations use a selected egress router and configurable external round-trip delay; the original MS/TP initiator holds the token for an immediate reply. Reply Postponed instead releases the token and queues the reply at the recipient. Both external endpoints would bypass the trunk, so that combination is rejected. Routed NPDU size is a planning estimate, separate from APDU sizes.</p>
       <p>Read intervals are per target: 20 controllers at a 1-second interval means 20 requests/sec through one source. A run visits every target once, spaced across the interval; blank run count repeats until the window ends. Source MACs, targets, interval, start offset, run count, type, and sizes are independent for every scheduler.</p>
       <p v-if="!isArc">8N1 serial framing, 10-byte data-frame overhead, 8-byte token frames, and 40-bit turnaround are included. The configured NPDU header is added separately; global Who-Is and its I-Am traffic use at least 6 NPDU bytes for global routing. PFM gap scans remain amortized with Npoll=50. A sole token holder uses a virtual-visit maintenance approximation.</p>
-      <p>Queues start empty. The limit counts waiting work per device, excluding in flight. Whole-transaction timeout includes queue wait; reply timeout starts at the last request bit and applies only to confirmed reads. Expired work is not retried. Bytes already being sent are not interrupted by an application timeout; late replies still occupy the wire and may trigger discovery responses.</p>
+      <p>Queues start empty. The limit counts waiting work per device, excluding in flight. Whole-transaction timeout includes queue wait; reply timeout starts at the last request bit and applies only to confirmed reads. In-flight confirmed requests can retry up to the configured count, rejoining the source FIFO. Queue expiry does not trigger retries. Each retry is counted as a separate offered attempt. Bytes already being sent are not interrupted by an application timeout; late replies still occupy the wire and may trigger discovery responses.</p>
       <p>Latency averages include successful scheduled requests only; failed, pending, and automatically generated I-Am work are excluded. Read latency ends at the final response bit; Who-Is latency ends at broadcast transmission. Inspect each scheduler’s results when combining service types. A shorter latency does not imply fewer failures.</p>
       <p>Metrics use colors, icons, and explicit status text. Any observed rejection or timeout is an error, full queues/backlogs are warnings, and raw throughput/volume references are informational. Near-deadline means ≥80% of a whole-transaction timeout; high wire occupancy means ≥90%. These are planning indicators, not protocol limits or hardware certification.</p>
       <p>Samples cover up to 60 seconds / 200,000 events. Counts and queue depths describe that sample; projected totals use its completion rate. Disabled and future schedulers may offer no work in the sample. Token-budget estimates are unconstrained averages and cannot guarantee individual scheduler performance.</p>
@@ -151,19 +164,22 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref, watch, onBeforeUnmount } from 'vue';
-import MstpCaptureImport from './MstpCaptureImport.vue';
+import { computed, reactive, ref, watch, onBeforeUnmount, onMounted } from 'vue';
+
 import { groupCaptureSchedule, mstpWorkloadGroups } from '../lib/mstp-workload-groups';
 import type { CaptureEvidence } from '../lib/mstp-capture';
 import MstpSchedulerEditor from './MstpSchedulerEditor.vue';
 import MstpMetric from './MstpMetric.vue';
 import MstpRequestFlow from './MstpRequestFlow.vue';
+import MstpOfflineComparison from './MstpOfflineComparison.vue';
 import PdfExportDialog from './diagram/dialogs/PdfExportDialog.vue';
 import DeviceTimingLibrary from './DeviceTimingLibrary.vue';
 import { DEVICE_TIMING_SEEDS, responseTiming, type TimingStatistic, type SerialProtocol } from '../lib/device-timing';
 import { createArc156Settings, mstpStandardTiming, arc156StandardTiming, type StandardTimingPreset } from '../lib/serial-timing';
 import { parseMstpConfig, mstpFilename, type MstpConfig } from '../lib/mstp-config';
 import AppButton from './AppButton.vue';
+import AppNumberField from './AppNumberField.vue';
+import AceToggle from './AceToggle.vue';
 import { mstpHealth } from '../lib/mstp-health';
 import { createMstpScheduler, type MstpService } from '../lib/mstp-schedulers';
 import { calculateMstpThroughput, type MstpTrafficDevice } from '../lib/mstp-throughput';
@@ -187,7 +203,7 @@ const profiles = ref(structuredClone(DEVICE_TIMING_SEEDS));
 const timingPreset = ref('custom');
 const settings = reactive({ protocol: 'mstp' as SerialProtocol, arc156: createArc156Settings(), replyStartTimeoutMs: 255, baudRate: 38400, maxMaster: 7, maxInfoFrames: 10, confirmed: true,
   requestBytes: 20, responseBytes: 60, npduBytes: 2, replyDelayMs: 2, tokenUseDelayMs: 1,
-  usageTimeoutMs: 20, durationSeconds: 60, queueDepth: 100, timeoutMs: 3000, timeoutScope: 'transaction' as 'transaction' | 'reply' });
+  usageTimeoutMs: 20, durationSeconds: 60, queueDepth: 100, timeoutMs: 3000, timeoutScope: 'transaction' as 'transaction' | 'reply', retryCount: 0, maxOutstanding: 0 });
 let nextId = 0;
 const createDevice = (mac: number): MstpTrafficDevice => ({ id: nextId++, name: mac === 0 ? 'MS/TP router' : `Controller ${mac}`, kind: mac === 0 ? 'router' : 'device',
   mac, role: mac === 0 ? 'poller' : 'listener', targetMac: mac === 0 ? 1 : 0, targetMode: mac === 0 ? 'all' : 'single', pollsPerSecond: 1, maxInfoFrames: null, profileId: '', timingRecordId: '', timingStatistic: 'reported', responseDelayMs: null });
@@ -202,7 +218,8 @@ const schedulers = ref([makeScheduler(devices.value[0].id)]);
 const isArc = computed(() => settings.protocol === 'arc156');
 const compatibleProfiles = computed(() => profiles.value.filter(p => p.protocols.includes(settings.protocol)));
 const routers = computed(() => devices.value.filter(d => d.kind === 'router'));
-const result = computed(() => calculateMstpThroughput({ ...settings, devices: devices.value, schedulers: schedulers.value, deviceProfiles: profiles.value }));
+const simulationInput = computed(() => ({ ...settings, devices: devices.value, schedulers: schedulers.value, deviceProfiles: profiles.value }));
+const result = computed(() => calculateMstpThroughput(simulationInput.value));
 function snapshot(draft = false): MstpConfig {
   return parseMstpConfig(JSON.parse(JSON.stringify({ format: 'bacnet-studio-mstp', version: 2,
     title: simulationTitle.value, capture: captureEvidence.value, input: { ...settings, devices: devices.value, schedulers: schedulers.value, deviceProfiles: profiles.value } })), { draft });
@@ -311,7 +328,7 @@ function loadPreset() {
   Object.assign(settings, { protocol: 'mstp', baudRate: 38400, maxMaster: preset.value === 'sparse' ? 127 : 7,
     maxInfoFrames: preset.value === 'distributed' ? 1 : 10, confirmed: true,
     requestBytes: 20, responseBytes: 60, npduBytes: 2, replyDelayMs: 2, tokenUseDelayMs: 1,
-    usageTimeoutMs: 20, durationSeconds: 60, queueDepth: 100, timeoutMs: 3000, timeoutScope: 'transaction' as 'transaction' | 'reply' });
+    usageTimeoutMs: 20, durationSeconds: 60, queueDepth: 100, timeoutMs: 3000, timeoutScope: 'transaction' as 'transaction' | 'reply', retryCount: 0, maxOutstanding: 0 });
   devices.value = Array.from({ length: 8 }, (_, index) => {
     const device = createDevice(preset.value === 'sparse' ? index * 8 : index);
     if (preset.value === 'sparse') { device.targetMode = 'single'; device.targetMac = index === 0 ? 8 : 0; device.pollsPerSecond = 100; }
@@ -330,6 +347,13 @@ function regroupCapturedSchedules() {
   const ids = new Set(captureEvidence.value?.workloads.map(w => w.id));
   schedulers.value.filter(s => ids.has(s.id)).forEach(s => groupCaptureSchedule(s, devices.value));
 }
+function openCaptureAnalysis() { window.location.hash = 'capture'; }
+function acceptCaptureSimulation(event: Event) {
+  try { applyCaptureConfig(parseMstpConfig(JSON.parse(JSON.stringify((event as CustomEvent).detail)))); }
+  catch (e) { notice(e instanceof Error ? e.message : 'Could not use capture configuration.', true); }
+}
+onMounted(() => window.addEventListener('ace-open-capture-simulator', acceptCaptureSimulation));
+onBeforeUnmount(() => window.removeEventListener('ace-open-capture-simulator', acceptCaptureSimulation));
 function applyCaptureConfig(config: MstpConfig) { config.input.deviceProfiles = JSON.parse(JSON.stringify(profiles.value)); applyRestoredConfig(config); notice(`Imported capture: ${config.input.devices.length} stations and ${mstpWorkloadGroups(config.input.schedulers).length} workload groups. Review baud rate and timing assumptions before interpreting results.`); }
 function applyRestoredConfig(config: MstpConfig) {
   const { devices: restoredDevices, schedulers: restoredSchedulers, deviceProfiles: restoredProfiles, ...restoredSettings } = config.input;
@@ -421,6 +445,7 @@ summary { cursor: pointer; color: var(--secondary); font-size: .9rem; }
 .mstp-assumptions p { margin-top: .8rem; color: var(--text-secondary); font-size: .85rem; line-height: 1.6; }
 .mstp-assumptions a { color: var(--secondary); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.mstp-device-availability { position: relative; display: flex; margin: .65rem 0; }
 @media (max-width: 1000px) { .mstp-settings { grid-template-columns: 1fr; } .mstp-advanced .mstp-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 600px) { .mstp-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } .mstp-fields { grid-template-columns: 1fr; } .mstp-metrics strong { font-size: 1.15rem; } }
 </style>

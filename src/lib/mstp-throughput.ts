@@ -12,6 +12,11 @@ export interface MstpTrafficDevice {
   mac: number;
   role: MstpDeviceRole;
   kind?: 'device' | 'router';
+  offline?: boolean;
+  /** Requester policy, shared across its schedules but tracked per destination. */
+  backoffMode?: 'none' | 'fixed';
+  backoffSeconds?: number;
+  backoffFailureThreshold?: number;
   targetMac: number;
   /** Defaults to a single target. "all" sends individual requests to every other device. */
   targetMode?: 'single' | 'all';
@@ -44,6 +49,9 @@ export interface MstpThroughputInput {
   queueDepth?: number;
   timeoutMs?: number;
   timeoutScope?: 'transaction' | 'reply';
+  retryCount?: number;
+  /** Outstanding confirmed requests per physical source; zero retains unlimited dispatch. */
+  maxOutstanding?: number;
   devices: MstpTrafficDevice[];
   /** When present, schedulers replace the legacy per-device polling fields. */
   schedulers?: MstpScheduler[];
@@ -80,6 +88,8 @@ export function calculateMstpThroughput(input: MstpThroughputInput) {
     check(inRange(input.timeoutMs ?? 3000, 1, 60000), 'Transaction timeout must be 1–60,000 ms.');
   }
   check(input.timeoutScope === undefined || ['transaction', 'reply'].includes(input.timeoutScope), 'Choose a valid timeout scope.');
+  check(inRange(input.retryCount ?? 0, 0, 10, true), 'Retries must be an integer from 0 to 10.');
+  check(inRange(input.maxOutstanding ?? 0, 0, 128, true), 'Outstanding requests must be 0–128; zero means unlimited.');
   check(input.devices.length > 0 && input.devices.length <= 255, 'Configure 1–255 devices.');
   if (!arc) check(inRange(input.replyStartTimeoutMs ?? 255, 255, 300), 'MS/TP reply-start timeout must be 255–300 ms.');
   if (arc) {
@@ -100,6 +110,10 @@ export function calculateMstpThroughput(input: MstpThroughputInput) {
   input.devices.forEach((device, index) => {
     const label = device.name.trim() || `Device ${index + 1}`;
     check(['poller', 'listener', 'responder'].includes(device.role), `${label}: choose a valid role.`);
+    check(device.offline === undefined || typeof device.offline === 'boolean', `${label}: offline must be true or false.`);
+    check(device.backoffMode === undefined || ['none', 'fixed'].includes(device.backoffMode), `${label}: choose a valid offline backoff policy.`);
+    check(inRange(device.backoffSeconds ?? 30, 1, 3600, true), `${label}: backoff must be 1–3,600 seconds.`);
+    check(inRange(device.backoffFailureThreshold ?? 1, 1, 100, true), `${label}: backoff threshold must be 1–100 failed retry cycles.`);
     check(inRange(device.mac, arc ? 1 : 0, arc ? 255 : device.role === 'responder' ? 254 : 127, true), `${label}: MAC must be ${arc ? '1–255' : device.role === 'responder' ? '0–254' : '0–127'}.`);
     if (arc) check(device.role !== 'responder', `${label}: ARC156 replies also need the token; a non-token responder is unsupported.`);
     check(!seen.has(device.mac), `${label}: duplicate MAC ${device.mac}.`);
@@ -157,9 +171,9 @@ export function calculateMstpThroughput(input: MstpThroughputInput) {
       check(input.devices.some(d => d.id !== s.sourceId && (s.targetMode === 'all' || d.mac === s.targetMac)), `${label}: select another configured device as target.`);
     }
   }
-  const managers = input.devices.filter(device => device.role !== 'responder').sort((a, b) => a.mac - b.mac);
-  check(managers.length > 0, 'At least one token-holding device is required.');
-  let active = input.devices.filter(device => device.role === 'poller' && device.pollsPerSecond > 0);
+  const managers = input.devices.filter(device => device.role !== 'responder' && !device.offline).sort((a, b) => a.mac - b.mac);
+  check(input.devices.some(device => device.role !== 'responder'), 'At least one token-holding device is required.');
+  let active = input.devices.filter(device => !device.offline && device.role === 'poller' && device.pollsPerSecond > 0);
   if (errors.length) return { valid: false as const, errors };
 
   const frameMs = (apduBytes: number) => arc ? arc156PacketMs(apduBytes, input.npduBytes) : (apduBytes + input.npduBytes + 10) * 10 * 1000 / input.baudRate;
@@ -225,7 +239,7 @@ export function calculateMstpThroughput(input: MstpThroughputInput) {
   const meanLatencyMs = offered > 0 && !limited
     ? devices.reduce((sum, device) => sum + device.offered * (device.meanLatencyMs ?? 0), 0) / offered
     : null;
-  const capacity = framesPerLoadedRotation * 1000 / loadedRotationMs;
+  const capacity = loadedRotationMs > 0 ? framesPerLoadedRotation * 1000 / loadedRotationMs : 0;
   const trafficMs = devices.reduce((sum, d) => sum + d.completed * cost(input.devices.find(device => device.id === d.id)!), 0) / 1000 * rotationMs;
   const wireMs = completed * (requestMs + responseMs) / 1000 * rotationMs;
   const queue = simulateMstpQueue(input, {
@@ -243,7 +257,7 @@ export function calculateMstpThroughput(input: MstpThroughputInput) {
     emptyAddresses: gaps.reduce((sum, gap) => sum + gap.unused, 0),
     managerCount: managers.length,
     payloadBps: completed * (input.requestBytes + (input.confirmed ? input.responseBytes : 0)) * 8,
-    wireUtilization: (wireMs + tokenMs + pollEvents * tokenFrameMs) / rotationMs * 100,
+    wireUtilization: rotationMs > 0 ? (wireMs + tokenMs + pollEvents * tokenFrameMs) / rotationMs * 100 : 0,
     meanTokenWaitMs, exchangeCompletionMs, meanLatencyMs
   };
 }
