@@ -3,6 +3,13 @@ import type { CaptureFrame, DecodedCapture, IpCaptureAddress, IpCaptureFrame } f
 export type CaptureScope = 'all' | `mstp:${number}` | `ip:${number}`;
 export interface CapturePlotOptions { includeOther?: boolean; includeControl?: boolean; categories?: 'service' | 'family' | 'message' | 'delivery'; endpointGroup?: 'endpoint' | 'host' | 'network' }
 export interface CaptureTraffic { source: string; category: string; destination: string; count: number; bad: boolean; firstSeen?: number; lastSeen?: number; timestamped?: number }
+function upstreamServiceLabel(name: string | null | undefined) {
+  if (!name?.trim() || /^unknown_(?:unconfirmed|confirmed)_\d+$/i.test(name)) return undefined;
+  const discovery: Record<string, string> = { i_am: 'I-Am', i_have: 'I-Have', who_is: 'Who-Is', who_has: 'Who-Has', who_am_i: 'Who-Am-I', you_are: 'You-Are' };
+  if (discovery[name]) return discovery[name];
+  // Upstream exposes lowercase enum names. Keep BACnet abbreviations readable.
+  return name.split('_').map(word => /^(cov|utc|vt)$/i.test(word) ? word.toUpperCase() : word.charAt(0).toUpperCase() + word.slice(1)).join('');
+}
 export function captureScopes(decoded: DecodedCapture) {
   return [{ id: 'all' as CaptureScope, label: 'Entire capture' },
     ...decoded.interfaces.map(i => ({ id: `mstp:${i.id}` as CaptureScope, label: `MS/TP interface ${i.id}` })),
@@ -13,9 +20,9 @@ export function captureCategory(f: CaptureFrame | IpCaptureFrame): string {
   if (f.segmented) return 'Segmented BACnet APDUs';
   if (f.kind === 'error') return 'BACnet Error / Reject / Abort';
   if (f.kind === 'network') return 'BACnet network messages';
-  if (f.kind === 'unconfirmed') return ({ 0: 'I-Am', 8: 'Who-Is', 1: 'I-Have', 7: 'Who-Has' } as Record<number, string>)[f.service ?? -1] ?? `Unconfirmed service ${f.service ?? '?'}`;
+  if (f.kind === 'unconfirmed') return upstreamServiceLabel(f.serviceName) ?? ({ 0: 'I-Am', 8: 'Who-Is', 1: 'I-Have', 7: 'Who-Has' } as Record<number, string>)[f.service ?? -1] ?? `Unconfirmed service ${f.service ?? '?'}`;
   if (f.kind === 'request' || f.kind === 'reply') {
-    const name = ({ 12: 'ReadProperty', 14: 'ReadPropertyMultiple', 15: 'WriteProperty', 16: 'WritePropertyMultiple', 5: 'SubscribeCOV' } as Record<number, string>)[f.service ?? -1] ?? `Service ${f.service ?? '?'}`;
+    const name = upstreamServiceLabel(f.serviceName) ?? ({ 12: 'ReadProperty', 14: 'ReadPropertyMultiple', 15: 'WriteProperty', 16: 'WritePropertyMultiple', 5: 'SubscribeCOV' } as Record<number, string>)[f.service ?? -1] ?? `Service ${f.service ?? '?'}`;
     return `${name} ${f.kind === 'request' ? 'requests' : 'replies'}`;
   }
   if ('type' in f) return ({ 0: 'Token', 1: 'Poll For Master', 2: 'Reply To Poll For Master', 3: 'Test requests', 4: 'Test replies', 7: 'Reply Postponed' } as Record<number, string>)[f.type] ?? (f.kind ? 'Other BACnet APDUs' : 'Other MS/TP frames');

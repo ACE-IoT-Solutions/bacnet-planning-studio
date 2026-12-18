@@ -45,7 +45,7 @@ fn observation_metadata<E>(b: &BacnetObservation<E>) -> Value {
         BacnetMessageKind::SimpleAck | BacnetMessageKind::ComplexAck => "reply",
         BacnetMessageKind::Error | BacnetMessageKind::Reject | BacnetMessageKind::Abort => "error",
         BacnetMessageKind::NetworkMessage {..} => "network", _ => "other",
-    },"invoke":b.invoke_id,"service":b.service.as_ref().map(|s|s.choice),"segmented":b.segmentation.segmented,"malformed":matches!(b.request_details,BacnetRequestDetails::Malformed {..})});
+    },"invoke":b.invoke_id,"service":b.service.as_ref().map(|s|s.choice),"serviceName":b.service.as_ref().map(|s|s.name.as_str()),"segmented":b.segmentation.segmented,"malformed":matches!(b.request_details,BacnetRequestDetails::Malformed {..})});
     if let BacnetMessageKind::NetworkMessage { message_type, .. } = b.message_kind {
         f["networkMessageType"] = json!(message_type);
     }
@@ -187,6 +187,21 @@ mod tests {
             .unwrap();
         }
         w.into_writer()
+    }
+    #[test]
+    fn preserves_upstream_service_names_on_requests_and_replies() {
+        let v = decode(&capture(&[
+            wire(&[0x10, 2]),
+            wire(&[0, 5, 1, 6]),
+            wire(&[0x30, 1, 6]),
+            wire(&[0x10, 250]),
+        ])).unwrap();
+        let fs = v["frames"].as_array().unwrap();
+        assert_eq!(fs[0]["serviceName"], "unconfirmed_cov_notification");
+        assert_eq!(fs[1]["serviceName"], "atomic_read_file");
+        assert_eq!(fs[2]["serviceName"], "atomic_read_file");
+        assert_eq!(fs[3]["serviceName"], "unknown_unconfirmed_250");
+        assert_eq!(fs[3]["service"], 250);
     }
     #[test]
     fn references_preserve_one_rpm_batch_and_ignore_write_value_changes() {

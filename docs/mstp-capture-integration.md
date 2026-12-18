@@ -11,6 +11,11 @@ Both capture perspectives use the public link-observation API from **ot-pcap-pro
 decoding. It accepts up to 64 MiB / 500,000 packets, and selects one observed bus
 at a time. PCAPNG sections/interfaces remain separate. Unsupported link types,
 invalid frames, timestamp-less frames and unsupported requests are reported.
+Service categories use the readable names supplied by the processor for both
+MS/TP and BACnet/IP observations, including COV notifications and file services.
+The adapter retains service names alongside numeric choices; unknown services
+keep numeric labels. Older decoded records without names retain their fallback
+labels. Request/reply direction remains distinct in the service view.
 
 Damaged or snapshot-truncated packets are skipped at trustworthy record
 boundaries. A truncated final record preserves preceding usable traffic.

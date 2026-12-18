@@ -1,8 +1,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { initSync, decode_mstp_capture } from '../src/lib/capture-decoder/capture_decoder.js';
-import { makeIpTrunkCapture, makeIpTrunkCaptureWithOther } from './fixtures/ip-trunk-capture.mjs';
-import { captureTraffic, captureTrafficGraph, captureScopes } from '../src/lib/capture-analysis';
+import { makeIpTrunkCapture, makeIpTrunkCaptureWithOther, makeIpServiceCapture } from './fixtures/ip-trunk-capture.mjs';
+import { captureCategory, captureTraffic, captureTrafficGraph, captureScopes } from '../src/lib/capture-analysis';
 import { captureDiagram } from '../src/lib/capture-diagram';
 import { migrateDiagramProject } from '../src/lib/schema-migrations';
 beforeAll(() => initSync({ module: readFileSync(new URL('../src/lib/capture-decoder/capture_decoder_bg.wasm', import.meta.url)) }));
@@ -19,6 +19,31 @@ function conserve(graph) {
   for(const stage of [0,1,2]){const nodes=graph.nodes.filter(n=>n.stage===stage);for(let i=1;i<nodes.length;i++)expect(nodes[i].y).toBeGreaterThan(nodes[i-1].y+nodes[i-1].height);}
 }
 describe('observed capture traffic',()=>{
+  it('preserves upstream service names through the real WASM decoder into plot categories',()=>{
+    const decoded=JSON.parse(decode_mstp_capture(makeIpServiceCapture([
+      [0x10,2], [0,5,1,6], [0x30,1,6], [0x10,250], [0,5,2,250],
+    ])));
+    expect(decoded.ipFrames.map(f=>f.serviceName)).toEqual([
+      'unconfirmed_cov_notification', 'atomic_read_file', 'atomic_read_file', 'unknown_unconfirmed_250', 'unknown_confirmed_250',
+    ]);
+    expect(captureTrafficGraph(captureTraffic(decoded)).categories.map(c=>c.label)).toEqual(expect.arrayContaining([
+      'UnconfirmedCOVNotification', 'AtomicReadFile requests', 'AtomicReadFile replies', 'Unconfirmed service 250', 'Service 250 requests',
+    ]));
+  });
+  it('uses upstream names for both transport types while retaining legacy labels and malformed precedence',()=>{
+    for(const frame of [{kind:'unconfirmed',service:2,serviceName:'unconfirmed_cov_notification'},
+      {kind:'request',service:6,serviceName:'atomic_read_file'}, {kind:'reply',service:6,serviceName:'atomic_read_file'}]) {
+      expect(captureCategory(frame)).not.toMatch(/service \d|Service \d/);
+      expect(captureCategory({...frame,type:5})).toBe(captureCategory(frame));
+      expect(captureCategory({...frame,malformed:true})).toBe('Malformed BACnet APDU');
+    }
+    expect(captureCategory({kind:'unconfirmed',service:9,serviceName:'utc_time_synchronization'})).toBe('UTCTimeSynchronization');
+    expect(captureCategory({kind:'request',service:5,serviceName:'subscribe_cov'})).toBe('SubscribeCOV requests');
+    expect(captureCategory({kind:'unconfirmed',service:8,serviceName:'who_is'})).toBe('Who-Is');
+    expect(captureCategory({kind:'unconfirmed',service:0,serviceName:'i_am'})).toBe('I-Am');
+    expect(captureCategory({kind:'request',service:12})).toBe('ReadProperty requests');
+    expect(captureCategory({kind:'request',service:6,serviceName:null})).toBe('Service 6 requests');
+  });
   it('hides genuine non-BACnet traffic by default and includes it only on request',()=>{
     const decoded=JSON.parse(decode_mstp_capture(makeIpTrunkCaptureWithOther()));
     expect(decoded.totalPackets).toBe(13);expect(decoded.ipFrames).toHaveLength(12);

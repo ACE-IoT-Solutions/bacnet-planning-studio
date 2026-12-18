@@ -8,6 +8,8 @@ export interface CaptureAddress { network: number | null; mac: string; label?: s
 export interface CaptureFrame {
   time: number | null; interface: number; type: number; source: number; destination: number; length: number;
   kind?: 'request' | 'unconfirmed' | 'reply' | 'error' | 'network' | 'other'; service?: number | null; invoke?: number | null;
+  /** Upstream service identity; unknown choices keep their numeric fallback. */
+  serviceName?: string | null;
   segmented?: boolean; malformed?: boolean; signature?: string; npduBytes?: number; apduBytes?: number;
   whoIsLow?: number | null; whoIsHigh?: number | null;
   logicalSource?: CaptureAddress; logicalDestination?: CaptureAddress; deviceInstance?: number; vendorId?: number;

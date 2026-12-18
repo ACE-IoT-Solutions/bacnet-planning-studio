@@ -30,6 +30,12 @@ export function makeIpTrunkCapture(options = {}) {
     [6,ethernet(router,broadcast,[1,0x28,255,255,0,0,15,1,1,255,0x10,0,0xc4,2,0,0x3a,0x99,0x22,1,0xe0,0x91,3,0x21,7],true)],
     [10,ethernet(router,broadcast,[1,0x80,1,0,15,0,20],true)],
   ];
+  return captureRecords(records);
+}
+export function makeIpServiceCapture(apdus) {
+  return captureRecords(apdus.map((apdu, i) => [i, ethernet([10,0,0,2], [10,0,0,1], [1,0,...apdu])]));
+}
+function captureRecords(records) {
   const bytes = new Uint8Array(24 + records.reduce((n,[,p]) => n + 16 + p.length,0)), view = new DataView(bytes.buffer);
   bytes.set([0xd4,0xc3,0xb2,0xa1,2,0,4,0]); view.setUint32(16,65535,true); view.setUint32(20,1,true);
   let offset = 24;
