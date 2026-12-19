@@ -26,5 +26,5 @@ label { display: grid; gap: .5rem; font-size: .85rem; }
 p { color: var(--ace-text-muted); line-height: 1.6; }
 table { width: 100%; border-collapse: collapse; font-size: .85rem; margin-top: 1rem; }
 caption { text-align: left; margin-bottom: .5rem; font-weight: 700; }
-th, td { text-align: left; padding: .55rem; border-bottom: 1px solid var(--ace-border); }
+th, td { text-align: left; padding: .55rem; border-bottom: 1px solid var(--ace-border); overflow-wrap: anywhere; }
 </style>

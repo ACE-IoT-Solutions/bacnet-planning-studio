@@ -7,10 +7,12 @@ const toNetwork = (network, mac, apdu) => [1,0x24,...u16(network),1,mac,255,...a
 const fromNetwork = (network, mac, apdu) => [1,0x08,...u16(network),1,mac,...apdu];
 function ethernet(source, destination, npdu, broadcast = false, origin) {
   const bvlc = [0x81,origin ? 4 : broadcast ? 0x0b : 0x0a,...u16(npdu.length + (origin ? 10 : 4)),...(origin ? [...origin,0xba,0xc0] : []),...npdu];
+  return ethernetDatagram(source, destination, bvlc);
+}
+function ethernetDatagram(source, destination, bvlc, ipv6 = false) {
   const udpLength = bvlc.length + 8, ipLength = udpLength + 20;
   return new Uint8Array([
-    ...Array(12).fill(0x02),8,0,
-    0x45,0,...u16(ipLength),0,0,0,0,64,17,0,0,...source,...destination,
+    ...Array(12).fill(0x02),...(ipv6 ? [0x86,0xdd,0x60,0,0,0,...u16(udpLength),17,64,...source,...destination] : [8,0,0x45,0,...u16(ipLength),0,0,0,0,64,17,0,0,...source,...destination]),
     0xba,0xc0,0xba,0xc0,...u16(udpLength),0,0,...bvlc,
   ]);
 }
@@ -34,6 +36,11 @@ export function makeIpTrunkCapture(options = {}) {
 }
 export function makeIpServiceCapture(apdus) {
   return captureRecords(apdus.map((apdu, i) => [i, ethernet([10,0,0,2], [10,0,0,1], [1,0,...apdu])]));
+}
+export function makeBvlcCapture(datagrams, ipv6 = false) {
+  const source = ipv6 ? [0x20,1,0xd,0xb8,...Array(11).fill(0),2] : [10,0,0,2];
+  const destination = ipv6 ? [0x20,1,0xd,0xb8,...Array(11).fill(0),1] : [10,0,0,1];
+  return captureRecords(datagrams.map((data,i) => [i, ethernetDatagram(source,destination,data,ipv6)]));
 }
 function captureRecords(records) {
   const bytes = new Uint8Array(24 + records.reduce((n,[,p]) => n + 16 + p.length,0)), view = new DataView(bytes.buffer);

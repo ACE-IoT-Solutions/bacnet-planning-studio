@@ -1,6 +1,7 @@
 //! Supplement public processor observations with wire sizes and capture-interface
 //! identity. BACnet classification/property decoding remains in ot-pcap-processor.
 use bacnet_bip_codec::{Bvll, decode as decode_bvll};
+use bacnet_bip_codec::ipv6::Bvll6Frame;
 use etherparse::{SlicedPacket, TransportSlice};
 use pcap_file::{
     DataLink, Endianness,
@@ -30,6 +31,20 @@ pub fn enrich_capture(
         let Some(mut f) = observations.remove(&packet_index.get()) else {
             return Ok(());
         };
+        let next = ids.len();
+        let id = *ids.entry((section,interface)).or_insert_with(|| { interfaces.push(json!({"id":next,"section":section,"interface":interface,"linkType":u32::from(link)})); next });
+        f["interface"] = json!(id);
+        if let Some(origin) = f["bvlc"]["details"]["data"]["original_address"].as_str() {
+            f["originEndpoint"] = json!(origin);
+        }
+        let envelope_kind = f["bvlc"]["details"]["data"]["kind"].as_str().unwrap_or("");
+        f["broadcastDelivery"] = json!(matches!(envelope_kind, "forwarded_npdu" | "original_broadcast_npdu" | "distribute_broadcast_to_network") || f["destinationAddress"]["kind"] == "local-broadcast");
+        // Control, unknown and malformed envelopes are observations in their own
+        // right. They need no NPDU, and must not disappear in the size pass.
+        if f["kind"] == "bvlc" || f["bvlc"]["npdu_error"].is_string() {
+            frames.push(f);
+            return Ok(());
+        }
         let sliced = match link {
             DataLink::ETHERNET => SlicedPacket::from_ethernet(data),
             DataLink::RAW | DataLink::IPV4 | DataLink::IPV6 => SlicedPacket::from_ip(data),
@@ -48,27 +63,26 @@ pub fn enrich_capture(
         let Some(TransportSlice::Udp(udp)) = sliced.transport else {
             return Ok(());
         };
-        let bvll = decode_bvll(udp.payload()).map_err(|e| io::Error::other(e.to_string()))?;
-        let npdu = match bvll {
+        let npdu = if udp.payload().first() == Some(&0x82) {
+            Bvll6Frame::decode(udp.payload()).and_then(|frame| frame.message())
+                .map_err(|e| io::Error::other(e.to_string()))?.npdu()
+        } else { match decode_bvll(udp.payload()).map_err(|e| io::Error::other(e.to_string()))? {
             Bvll::OriginalUnicastNpdu(data) => {
                 f["broadcastDelivery"] = json!(false);
-                data
+                Some(data)
             }
             Bvll::OriginalBroadcastNpdu(data) | Bvll::DistributeBroadcastToNetwork(data) => {
                 f["broadcastDelivery"] = json!(true);
-                data
+                Some(data)
             }
             Bvll::ForwardedNpdu { origin, npdu } => {
                 f["originEndpoint"] = json!(origin.to_string());
                 f["broadcastDelivery"] = json!(true);
-                npdu
+                Some(npdu)
             }
-            _ => return Ok(()),
-        };
-        crate::enrich_npdu(&mut f, npdu)?;
-        let next = ids.len();
-        let id = *ids.entry((section,interface)).or_insert_with(|| { interfaces.push(json!({"id":next,"section":section,"interface":interface,"linkType":u32::from(link)})); next });
-        f["interface"] = json!(id);
+            _ => None,
+        }};
+        if let Some(npdu) = npdu { crate::enrich_npdu(&mut f, npdu)?; }
         frames.push(f);
         Ok(())
     };

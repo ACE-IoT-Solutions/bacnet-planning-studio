@@ -3,77 +3,78 @@
 version = 4
 
 [[package]]
+name = "ace-bacnet-bip-codec"
+version = "0.19.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b19209be9378654b7bd876dcfb0df6a0f81c80324dd82ac8fe5a68d27bdfb9f9"
+
+[[package]]
+name = "ace-bacnet-encoding"
+version = "0.19.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b9e97d93a10e669b7f46a96de84bf3388622ffc0ae7be60b99a6449f802bdec1"
+dependencies = [
+ "ace-bacnet-npdu",
+ "ace-bacnet-types",
+ "bytes",
+ "tracing",
+]
+
+[[package]]
+name = "ace-bacnet-mstp-codec"
+version = "0.19.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f1abb34fa759ccea6a522fbade4ea4c00f0273d85cd8ad0cfec72ee5b7567108"
+
+[[package]]
+name = "ace-bacnet-npdu"
+version = "0.19.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9ad61da00d93090ca4a8c2377908daf250d63b5218a12d186f7cc01221f18cce"
+
+[[package]]
+name = "ace-bacnet-services"
+version = "0.19.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a08ad10407de08de67f6528078dbebed3b8769fd119b6d1ba80b35f6b89624a9"
+dependencies = [
+ "ace-bacnet-encoding",
+ "ace-bacnet-types",
+ "bytes",
+]
+
+[[package]]
+name = "ace-bacnet-types"
+version = "0.19.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ecfc25f644ec6660170057aa1f5db8092cc4e79d1ceea3cbe2b9d8e8c8bdce0e"
+dependencies = [
+ "ace-bacnet-npdu",
+ "bitflags",
+ "libc",
+ "smallvec",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "arrayvec"
 version = "0.7.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d"
 
 [[package]]
-name = "bacnet-bip-codec"
-version = "0.14.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7a6f564ed295aee3f3e6aef0989e684411188ed30d0dac095ee59fb1e9935275"
-
-[[package]]
-name = "bacnet-encoding"
-version = "0.14.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d9c744a21eba8a7b9757f79205904ec95780b54dfd19d054587e15ac0f7495b1"
-dependencies = [
- "bacnet-npdu",
- "bacnet-types",
- "bytes",
- "tracing",
-]
-
-[[package]]
-name = "bacnet-mstp-codec"
-version = "0.14.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2da5ed87470e70e6bfe663365b8e555594cb43d1f10d75058ed67934a42664f2"
-
-[[package]]
-name = "bacnet-npdu"
-version = "0.14.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0b06ccbd52cdf6464ab18874b1801ce9252a0ab87999c114d0b52c91d9fe2892"
-
-[[package]]
-name = "bacnet-services"
-version = "0.14.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a7c85f489df0874c2ca3b09c198331de78136cc788e918f695bb97496643ff98"
-dependencies = [
- "bacnet-encoding",
- "bacnet-types",
- "bytes",
-]
-
-[[package]]
 name = "bacnet-studio-capture"
 version = "0.1.0"
 dependencies = [
- "bacnet-bip-codec",
- "bacnet-mstp-codec",
- "bacnet-npdu",
- "bacnet-services",
+ "ace-bacnet-bip-codec",
+ "ace-bacnet-mstp-codec",
+ "ace-bacnet-npdu",
+ "ace-bacnet-services",
  "etherparse",
  "ot-pcap-processor",
  "pcap-file",
  "serde_json",
  "wasm-bindgen",
-]
-
-[[package]]
-name = "bacnet-types"
-version = "0.14.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a03881d5c082b44b542f32b3fb76fbead43596a0978155b41f4e7c5dadfb69ce"
-dependencies = [
- "bacnet-npdu",
- "bitflags",
- "smallvec",
- "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -136,10 +137,51 @@ dependencies = [
 ]
 
 [[package]]
+name = "futures-core"
+version = "0.3.34"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "92d699e522242e69e3003b94ecc1f960f3a5e015aa7c5d7486e65ad01dd94f5e"
+
+[[package]]
+name = "futures-task"
+version = "0.3.34"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cd417de3d1d015fc3bfd2b1ea46dfc7bab72ef86f1cc7cc9c78e728b34a6d1fd"
+
+[[package]]
+name = "futures-util"
+version = "0.3.34"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0d50a92467f8ba5dd6e3ee5d4bd04d73ab2e4e1c44474a0674821dfce14b79bc"
+dependencies = [
+ "futures-core",
+ "futures-task",
+ "pin-project-lite",
+ "slab",
+]
+
+[[package]]
 name = "itoa"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
+
+[[package]]
+name = "js-sys"
+version = "0.3.107"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8dc09d2154098bbf4ef54eab6b117a3c24cbbffe94046b16ee6d6d4510584d3a"
+dependencies = [
+ "cfg-if",
+ "futures-util",
+ "wasm-bindgen",
+]
+
+[[package]]
+name = "libc"
+version = "0.2.191"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
 
 [[package]]
 name = "memchr"
@@ -149,18 +191,20 @@ checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 
 [[package]]
 name = "ot-pcap-processor"
-version = "0.4.1"
+version = "0.9.0"
 dependencies = [
- "bacnet-bip-codec",
- "bacnet-encoding",
- "bacnet-mstp-codec",
- "bacnet-npdu",
- "bacnet-services",
- "bacnet-types",
+ "ace-bacnet-bip-codec",
+ "ace-bacnet-encoding",
+ "ace-bacnet-mstp-codec",
+ "ace-bacnet-npdu",
+ "ace-bacnet-services",
+ "ace-bacnet-types",
  "etherparse",
  "pcap-file",
  "rustmod-core",
+ "serde",
  "serde_json",
+ "web-time",
 ]
 
 [[package]]
@@ -217,6 +261,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9"
 dependencies = [
  "serde_core",
+ "serde_derive",
 ]
 
 [[package]]
@@ -253,10 +298,16 @@ dependencies = [
 ]
 
 [[package]]
-name = "smallvec"
-version = "1.16.6"
+name = "slab"
+version = "0.4.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
+checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
+
+[[package]]
+name = "smallvec"
+version = "1.16.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a45c9b37f353e2af7d6d19bee9af91fb0c46dec0cdf92fa014e882ee916cb56b"
 
 [[package]]
 name = "syn"
@@ -333,9 +384,9 @@ dependencies = [
 
 [[package]]
 name = "tracing"
-version = "0.1.44"
+version = "0.1.45"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "63e71662fa4b2a2c3a26f570f037eb95bb1f85397f3cd8076caed2f026a6d100"
+checksum = "9261c4c33832b1ab2d4467efefbcb48b616461db0bc85dbbb398ef8058d71e77"
 dependencies = [
  "pin-project-lite",
  "tracing-attributes",
@@ -407,6 +458,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3b1f9c3798725016c6ee5f2f57869ec0831e8bbc0ab0310a86e787e97f41389e"
 dependencies = [
  "unicode-ident",
+]
+
+[[package]]
+name = "web-time"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5a6580f308b1fad9207618087a65c04e7a10bc77e02c8e84e9b00dd4b12fa0bb"
+dependencies = [
+ "js-sys",
+ "wasm-bindgen",
 ]
 
 [[package]]

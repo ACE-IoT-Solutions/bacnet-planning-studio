@@ -41,7 +41,7 @@
     {
       "id": "packet-capture-analysis",
       "route": "./#capture",
-      "supports": ["observed-traffic-sankey", "hover-and-pinned-inspection", "keyboard-and-touch-flow-navigation", "bacnet-only-default", "optional-unclassified-records", "service-family-message-delivery-grouping", "host-and-network-grouping", "MS/TP-control-and-BACnet-service-categories", "BACnet-IP", "interface-scopes", "wire-and-logical-endpoints", "recoverable-capture-errors", "diagram-inventory-handoff", "mstp-simulator-handoff"],
+      "supports": ["observed-traffic-sankey", "hover-and-pinned-inspection", "keyboard-and-touch-flow-navigation", "bacnet-only-default", "optional-unclassified-records", "service-family-message-delivery-grouping", "BVLC-envelope-grouping", "BVLC-control-and-result-inspection", "BACnet-IPv6-analysis", "host-and-network-grouping", "MS/TP-control-and-BACnet-service-categories", "BACnet-IP", "interface-scopes", "wire-and-logical-endpoints", "recoverable-capture-errors", "diagram-inventory-handoff", "mstp-simulator-handoff"],
       "imports": ["pcap", "pcapng"],
       "exports": ["diagram-project-json-v2", "mstp-config-json-v2"]
     },

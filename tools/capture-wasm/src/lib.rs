@@ -44,11 +44,27 @@ fn observation_metadata<E>(b: &BacnetObservation<E>) -> Value {
         BacnetMessageKind::ConfirmedRequest => "request", BacnetMessageKind::UnconfirmedRequest => "unconfirmed",
         BacnetMessageKind::SimpleAck | BacnetMessageKind::ComplexAck => "reply",
         BacnetMessageKind::Error | BacnetMessageKind::Reject | BacnetMessageKind::Abort => "error",
-        BacnetMessageKind::NetworkMessage {..} => "network", _ => "other",
+        BacnetMessageKind::NetworkMessage {..} => "network",
+        BacnetMessageKind::Bvll {..} | BacnetMessageKind::MalformedBvll => "bvlc", _ => "other",
     },"invoke":b.invoke_id,"service":b.service.as_ref().map(|s|s.choice),"serviceName":b.service.as_ref().map(|s|s.name.as_str()),"segmented":b.segmentation.segmented,"malformed":matches!(b.request_details,BacnetRequestDetails::Malformed {..})});
     if let BacnetMessageKind::NetworkMessage { message_type, .. } = b.message_kind {
         f["networkMessageType"] = json!(message_type);
+        f["networkMessageName"] = json!(bacnet_npdu::NetworkMessageType::from_raw(message_type).name());
     }
+    f["messageType"] = json!(match b.message_kind {
+        BacnetMessageKind::SimpleAck => "simple-ack", BacnetMessageKind::ComplexAck => "complex-ack",
+        BacnetMessageKind::SegmentAck => "segment-ack", BacnetMessageKind::Error => "error",
+        BacnetMessageKind::Reject => "reject", BacnetMessageKind::Abort => "abort",
+        BacnetMessageKind::MalformedBvll => "malformed-bvlc",
+        BacnetMessageKind::MalformedApdu {..} => "malformed-apdu",
+        _ => f["kind"].as_str().unwrap_or("other"),
+    });
+    if matches!(b.message_kind, BacnetMessageKind::MalformedBvll | BacnetMessageKind::MalformedApdu {..}) { f["malformed"] = json!(true); }
+    if let Some(envelope) = &b.bvlc {
+        f["bvlc"] = json!(envelope);
+        if let Some(error) = &envelope.npdu_error { f["malformed"] = json!(true); f["npduError"] = json!(error); }
+    }
+    f["segmentation"] = json!(b.segmentation);
     if let BacnetRequestDetails::Decoded(objects) = &b.request_details {
         f["signature"] = json!(json!(objects.iter().map(|o|json!({"type":o.object_type,"instance":o.instance,"properties":o.properties.iter().map(|p|json!([p.property_identifier,p.array_index])).collect::<Vec<_>>()})).collect::<Vec<_>>()).to_string());
     }
@@ -139,7 +155,7 @@ pub fn decode(bytes: &[u8]) -> io::Result<Value> {
     let interfaces = buses.into_iter().map(|(bus,id)|json!({"id":id,"linkType":165,"section":bus.section,"interface":bus.interface})).collect::<Vec<_>>();
     let (ip_frames, ip_interfaces) = ip_capture::enrich_capture(bytes, ip_observations)?;
     Ok(
-        json!({"ipFrames":ip_frames,"ipInterfaces":ip_interfaces,"decoder":"ot-pcap-processor","version":"0.4.1","totalPackets":analyzer.total_packets,"skippedPackets":analyzer.skipped_frames,"skipReasons":analyzer.skipped_frame_reasons.iter().map(|(reason,count)|(reason.to_string(),json!(count))).collect::<serde_json::Map<String,Value>>(),"captureStoppedEarly":analyzer.capture_stopped_early,"invalidPackets":invalid,"unsupportedPackets":analyzer.total_packets - frames.len() as u64 - ip_frames.len() as u64 - invalid,"interfaces":interfaces,"frames":frames}),
+        json!({"ipFrames":ip_frames,"ipInterfaces":ip_interfaces,"decoder":"ot-pcap-processor","version":"0.9.0","totalPackets":analyzer.total_packets,"skippedPackets":analyzer.skipped_frames,"skipReasons":analyzer.skipped_frame_reasons.iter().map(|(reason,count)|(reason.to_string(),json!(count))).collect::<serde_json::Map<String,Value>>(),"captureStoppedEarly":analyzer.capture_stopped_early,"invalidPackets":invalid,"unsupportedPackets":analyzer.total_packets - frames.len() as u64 - ip_frames.len() as u64 - invalid,"interfaces":interfaces,"frames":frames}),
     )
 }
 

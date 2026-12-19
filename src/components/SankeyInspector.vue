@@ -4,6 +4,7 @@
     <div class="sankey-inspector-heading"><span>Pinned details</span><AppButton variant="quiet" aria-label="Close pinned flow details" @click="$emit('close')">Close</AppButton></div>
     <p class="sankey-pin-help">Select another element to replace this pin.</p><h4 :id="`${tooltipId}-pinned`">{{ pinned.title }}</h4><p>{{ pinned.context }}</p>
     <dl><template v-for="metric in pinned.metrics" :key="metric.label"><dt>{{ metric.label }}</dt><dd>{{ metric.value }}</dd></template></dl>
+    <template v-if="pinned.protocolDetails?.length"><h5>Observed protocol details</h5><dl class="sankey-protocol-details"><template v-for="(fact,index) in pinned.protocolDetails" :key="index"><dt>{{ fact.label }}</dt><dd>{{ fact.value }}</dd></template></dl></template>
     <p v-for="note in pinned.notes" :key="note">{{ note }}</p>
     <template v-if="pinned.breakdown?.length"><h5>Contributors</h5><ul><li v-for="(row,index) in pinned.breakdown" :key="index"><span>{{ row.label }}</span><strong>{{ row.value }}</strong></li></ul></template>
   </aside></Teleport>
@@ -34,6 +35,9 @@ watch(()=>[props.hover,props.point],async()=>{await nextTick();if(!tooltip.value
 .sankey-inspector dl,.sankey-tooltip dl {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.4rem .75rem;font-size:.8rem;margin:.75rem 0;}
 .sankey-inspector dt,.sankey-tooltip dt {color:var(--ace-text-muted);}
 .sankey-inspector dd,.sankey-tooltip dd {margin:0;font-variant-numeric:tabular-nums;font-weight:700;}
+.sankey-inspector .sankey-protocol-details {grid-template-columns:minmax(0,1fr);gap:.2rem;}
+.sankey-protocol-details dt:not(:first-child) {margin-top:.5rem;}
+.sankey-protocol-details dd {overflow-wrap:anywhere;font-weight:500;}
 .sankey-inspector ul {list-style:none;padding:0;margin:0;}
 .sankey-inspector li {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.5rem;padding:.5rem 0;border-top:1px solid var(--ace-border);font-size:.78rem;overflow-wrap:anywhere;}
 .sankey-tooltip {position:fixed;z-index:2000;pointer-events:none;width:min(340px,calc(100vw - 24px));box-sizing:border-box;padding:.85rem;border:1px solid var(--ace-border-strong);border-radius:var(--ace-radius-md);background:var(--ace-bg-elevated);color:var(--ace-text);box-shadow:var(--ace-shadow);font-family:var(--ace-font-body);}

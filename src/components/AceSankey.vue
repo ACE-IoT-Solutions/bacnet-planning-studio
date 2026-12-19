@@ -18,7 +18,7 @@
             <path :d="link.path" class="ace-sankey__ribbon sankey-visible-link" :data-tone="link.tone || 'neutral'" />
             <path :d="link.path" class="sankey-hit-area" data-sankey-hit="true" />
           </SankeyMark>
-          <SankeyMark v-for="node in graph.nodes" :key="node.id" :id="sankeyNodeKey(node.id)" kind="node" :interaction="interaction" :data-tone="node.tone || 'neutral'" :label="`${node.label}: ${formatValue(node.value)} ${unit}`">
+          <SankeyMark v-for="node in graph.nodes" :key="node.id" :id="sankeyNodeKey(node.id)" kind="node" :interaction="interaction" :data-tone="node.tone || 'neutral'" :label="`${shorten(node.label)} · ${formatValue(node.value)} ${unit}${shorten(node.label) !== node.label ? `; ${node.label}` : ''}`">
             <rect :x="node.x" :y="node.y" width="14" :height="node.height" rx="3" />
             <rect :x="node.x - 8" :y="node.y" width="30" :height="Math.max(24,node.height)" style="fill:transparent;stroke:none;pointer-events:all" data-sankey-hit="true" />
             <text :x="node.x" :y="node.y - 10" class="ace-sankey__label">{{ shorten(node.label) }} · {{ formatValue(node.value) }}</text>

@@ -7,6 +7,7 @@ export interface SankeyInspectionDetails {
   metrics: { label: string; value: string }[];
   notes: string[];
   breakdown?: { label: string; value: string }[];
+  protocolDetails?: { label: string; value: string }[];
 }
 export const sankeyNodeKey = (id: string) => `node:${id}`;
 export const sankeyLinkKey = (source: string, target: string, tone = 'neutral') => `link:${JSON.stringify([source,target,tone])}`;

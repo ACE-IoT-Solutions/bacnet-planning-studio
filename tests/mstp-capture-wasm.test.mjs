@@ -10,10 +10,10 @@ function pcap(packet) {
   view.setUint32(24, 7, true); view.setUint32(32, packet.length, true); view.setUint32(36, packet.length, true); b.set(packet, 40); return b;
 }
 describe('published processor WASM boundary', () => {
-  it('uses 0.4.1 and distinguishes a valid token from corrupt bytes', () => {
+  it('uses 0.9.0 and distinguishes a valid token from corrupt bytes', () => {
     const token = [0x55,0xff,0,47,46,0,0,0xbb];
     const decoded = JSON.parse(decode_mstp_capture(pcap(token)));
-    expect(decoded.version).toBe('0.4.1'); expect(decoded.frames).toHaveLength(1);
+    expect(decoded.version).toBe('0.9.0'); expect(decoded.frames).toHaveLength(1);
     expect(decoded.frames[0]).toMatchObject({ type: 0, source: 46, destination: 47, time: 7 });
     token[7] ^= 1;
     const corrupt = JSON.parse(decode_mstp_capture(pcap(token)));

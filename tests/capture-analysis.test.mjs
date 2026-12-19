@@ -57,7 +57,7 @@ describe('observed capture traffic',()=>{
     for(const categories of ['service','family','message','delivery']) { const graph=captureTrafficGraph(captureTraffic(decoded,'all','wire',{categories}));expect(graph.total).toBe(12);conserve(graph); }
     const counts=group=>Object.fromEntries(captureTrafficGraph(captureTraffic(decoded,'all','wire',{categories:group})).categories.map(c=>[c.label,c.count]));
     expect(counts('family')).toEqual({'Property reads':8,'BACnet network management':2,'Device / object discovery':2});
-    expect(counts('message')).toEqual({'Confirmed requests':4,'Acknowledgments / replies':4,'BACnet network management':2,'Unconfirmed services':2});
+    expect(counts('message')).toEqual({'Confirmed requests':4,'ComplexAck':4,'BACnet network management':2,'Unconfirmed services':2});
     expect(counts('delivery')).toEqual({'Routed unicast':8,'Routed broadcast':2,'Local broadcast':2});
   });
   it('lets users focus on application traffic by hiding MS/TP control frames',()=>{
@@ -76,7 +76,7 @@ describe('observed capture traffic',()=>{
 
   it('counts captured requests, replies, discovery and network messages without simulating outcomes',()=>{
     const decoded=ip(),graph=captureTrafficGraph(captureTraffic(decoded));conserve(graph);expect(graph.total).toBe(12);
-    expect(Object.fromEntries(graph.categories.map(n=>[n.label,n.count]))).toEqual({'ReadProperty requests':4,'ReadProperty replies':4,'BACnet network messages':2,'I-Am':1,'Who-Is':1});
+    expect(Object.fromEntries(graph.categories.map(n=>[n.label,n.count]))).toEqual({'ReadProperty requests':4,'ReadProperty replies':4,'Network · IAmRouterToNetwork':2,'I-Am':1,'Who-Is':1});
     expect(graph.categories.some(n=>/completed|timeout|rejected/i.test(n.label))).toBe(false);
   });
   it('keeps MS/TP control frames and service frames distinct and supports interface scopes',()=>{

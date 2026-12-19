@@ -7,7 +7,9 @@ import { groupCaptureSchedule } from './mstp-workload-groups';
 export interface CaptureAddress { network: number | null; mac: string; label?: string }
 export interface CaptureFrame {
   time: number | null; interface: number; type: number; source: number; destination: number; length: number;
-  kind?: 'request' | 'unconfirmed' | 'reply' | 'error' | 'network' | 'other'; service?: number | null; invoke?: number | null;
+  kind?: 'request' | 'unconfirmed' | 'reply' | 'error' | 'network' | 'bvlc' | 'other'; service?: number | null; invoke?: number | null;
+  messageType?: string; networkMessageName?: string | null; npduError?: string;
+  segmentation?: { segmented: boolean; more_follows: boolean; sequence_number: number | null; proposed_window_size: number | null };
   /** Upstream service identity; unknown choices keep their numeric fallback. */
   serviceName?: string | null;
   segmented?: boolean; malformed?: boolean; signature?: string; npduBytes?: number; apduBytes?: number;
@@ -26,16 +28,27 @@ export function captureRecoveryWarnings(decoded: DecodedCapture): string[] {
   const warnings: string[] = [];
   if (decoded.skippedPackets) {
     const reasons = Object.entries(decoded.skipReasons ?? {}).filter(([, count]) => count > 0).map(([reason, count]) => `${count} ${reason}`).join('; ');
-    warnings.push(`Capture recovery skipped ${decoded.skippedPackets} damaged packet record(s)${reasons ? ` (${reasons})` : ''}. Only usable packets contribute to workloads. These diagnostics may overlap the invalid/unsupported counts.`);
+    warnings.push(`Capture recovery flagged or skipped ${decoded.skippedPackets} damaged packet record(s)${reasons ? ` (${reasons})` : ''}. Classified malformed observations can remain visible in packet analysis; only usable packets contribute to simulator workloads. These diagnostics may overlap the invalid/unsupported counts.`);
   }
   if (decoded.captureStoppedEarly) warnings.push('Capture processing stopped early because the next record boundary could not be trusted. Earlier usable traffic was retained; the number of remaining packets is unknown. Inferred devices and workloads may be incomplete.');
   return warnings;
 }
 export interface IpCaptureAddress extends CaptureAddress { kind: 'station' | 'local-broadcast' | 'remote-broadcast' | 'global-broadcast' }
+export interface CaptureBvlc {
+  bvlc_type: number | null; function: { code: number; name: string; defined: boolean } | null;
+  declared_length: number | null; captured_length: number;
+  source_vmac: number[] | null; destination_vmac: number[] | null;
+  details: { status: 'decoded' | 'unsupported' | 'malformed'; data: {
+    kind?: string; code?: number; name?: string; ttl?: number; error?: string; original_address?: string;
+    address?: string; target_vmac?: number[]; entries?: { address: string; mask?: string; ttl?: number; remaining?: number }[];
+  } };
+  npdu_error: string | null; npdu: { length: number; header_length: number | null; payload_length: number | null } | null;
+}
 export interface IpCaptureFrame extends Omit<CaptureFrame, 'source' | 'destination' | 'type' | 'length'> {
   sourceAddress: IpCaptureAddress; destinationAddress: IpCaptureAddress;
   outerSource: string; outerDestination: string; originEndpoint: string;
   broadcastDelivery?: boolean; networkMessageType?: number; announcedNetworks?: number[];
+  bvlc?: CaptureBvlc;
 }
 export interface CaptureWorkload {
   id: number; name: string; signature: string; source: string; destination: string; service: MstpService;

@@ -57,7 +57,7 @@ export function inferIpMstpCapture(decoded: DecodedCapture, filename: string, sh
     const discovery = f.kind === 'unconfirmed' && f.service === 8 && (broadcast || b.kind === 'remote-broadcast');
     const iam = f.kind === 'unconfirmed' && f.service === 0;
     if (!outgoing && local === null && !discovery && !iam) { unmappable++; continue; }
-    if (f.kind === 'network' || f.kind === 'other') continue;
+    if (!['request', 'unconfirmed', 'reply', 'error'].includes(f.kind ?? '') || f.malformed) continue;
     const { sourceAddress: _source, destinationAddress: _destination, outerSource: _os, outerDestination: _od, originEndpoint: _origin, ...metadata } = f;
     const projected: CaptureFrame = { ...metadata, source: outgoing ? local! : routerMac, destination: discovery || iam ? 255 : outgoing ? routerMac : local!,
       type: f.kind === 'request' ? 5 : 6, length: (f.apduBytes ?? 0) + 12, npduBytes: Math.max(12, f.npduBytes ?? 2) };

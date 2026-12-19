@@ -8,7 +8,7 @@ Canonical URL: https://ace-iot-solutions.github.io/bacnet-planning-studio/
 
 - [Network Planner](./#planner): Plan BACnet datalinks, addressing, routing, BACnet/SC hubs, serial networks, and physical capacity. Imports and exports versioned planner JSON and exports XLSX.
 - [Diagram Builder](./#diagram): Build logical and physical network diagrams, run diagnostics, import Nmap text or ACE BBMD Manager state, and export JSON, legacy JSON, SVG, PDF, or XLSX.
-- [Packet Capture](./#capture): Analyze MS/TP or BACnet/IP PCAP/PCAPNG locally, inspect observed traffic categories in a Sankey, and review diagram or MS/TP simulator handoffs. Observed packet analysis and simulated request outcomes are separate views.
+- [Packet Capture](./#capture): Analyze MS/TP or BACnet/IP PCAP/PCAPNG locally, inspect observed traffic and IPv4/IPv6 BVLC control categories in a Sankey, and review diagram or MS/TP simulator handoffs. Observed packet analysis and simulated request outcomes are separate views.
 - [Calculator & Simulator](./#calculator): Compare IPv4 subnet boundaries and simulate BACnet discovery and directed traffic.
 - [Interactive Primer](./#primer): Learn BACnet networking concepts through explanations and interactive scenarios.
 - [Glossary](./#glossary): Search BACnet and networking terminology. Individual terms use `#glossary/{term-id}`.

@@ -7,10 +7,29 @@ observed traffic before generating a tool configuration. The simulator shortcut
 autosave, JSON save/restore and PDF reports retain their usual behavior.
 
 Both capture perspectives use the public link-observation API from **ot-pcap-processor
-0.4.1**, including CRC validation, NPDU/APDU classification and property-reference
+0.9.0**, including CRC validation, NPDU/APDU classification and property-reference
 decoding. It accepts up to 64 MiB / 500,000 packets, and selects one observed bus
 at a time. PCAPNG sections/interfaces remain separate. Unsupported link types,
 invalid frames, timestamp-less frames and unsupported requests are reported.
+BVLC control messages are included as BACnet traffic by default: Result,
+BDT reads/writes, FDT reads, foreign-device registration/deletion and IPv6 address
+resolution. Unknown functions keep their numeric code; malformed BVLC and NPDU
+records retain their captured endpoints and error details. **Include BVLC control
+messages** hides control records without hiding the envelopes of application
+packets. **BVLC function / IP envelope** groups every IP packet by its IPv4/IPv6
+function without counting it twice. Error, Reject, Abort, SimpleAck, ComplexAck,
+SegmentAck and named network messages remain distinguishable in relevant views.
+
+Pin a plot element for observed result codes, registration TTLs, table entries,
+forwarded origins and IPv6 VMACs. Protocol facts have overlapping record counts;
+large tables and value sets are bounded with explicit omission notices. Negative
+BVLC Results are highlighted as captured control-operation failures, not packet
+loss or application delivery failures. Successful and negative results retain
+separate ribbon counts. Table contents do not automatically configure BDTs or
+create device inventory entries. BVLC controls never become simulator workloads.
+IPv6 traffic is analyzed, but the diagram inventory remains IPv4 and inferred
+MS/TP destinations still require one-byte serial MAC evidence.
+
 Service categories use the readable names supplied by the processor for both
 MS/TP and BACnet/IP observations, including COV notifications and file services.
 The adapter retains service names alongside numeric choices; unknown services
@@ -19,8 +38,9 @@ labels. Request/reply direction remains distinct in the service view.
 
 Damaged or snapshot-truncated packets are skipped at trustworthy record
 boundaries. A truncated final record preserves preceding usable traffic.
-The preview reports the skipped-record total and reason breakdown; these
-recovery diagnostics can overlap the invalid/unsupported packet counts.
+The preview reports the upstream flagged/skipped-record total and reason breakdown.
+Malformed observations with trustworthy boundaries may remain visible in analysis.
+Recovery diagnostics can overlap the invalid/unsupported packet counts.
 They remain in capture-baseline warnings in browser drafts, saved JSON and PDF
 reports. If a corrupt length prevents finding the next record boundary,
 processing stops with the preceding results and an explicit warning that the
@@ -219,17 +239,17 @@ npm run capture:build
 cargo test --locked --manifest-path tools/capture-wasm/Cargo.toml
 ```
 
-The exact 0.4.1 release archive is retained in `tools/capture-wasm/vendor/`, with
-SHA-256 checked before extraction. `scripts/build-capture-decoder.mjs` extracts only
-library sources/license to an ignored build directory. Since the release manifest
-also couples native CLI/networking dependencies to the library, the script uses
-a portable build-only dependency manifest. **Upstream Rust source is unchanged.**
+The exact 0.9.0 release archive is retained in `tools/capture-wasm/vendor/`, with
+SHA-256 checked before extraction. `scripts/build-capture-decoder.mjs` extracts the
+complete release into an ignored build directory. The adapter uses the unmodified
+upstream manifest with `default-features = false`, disabling optional native CLI
+and filesystem dependencies. No patched manifest or sibling checkout is needed.
 `tools/capture-wasm/src/lib.rs` adapts public observations to the calculator's
-internal types; there is no separate CRC or BACnet parser in JavaScript.
+internal types; there is no separate CRC or BACnet parser in JavaScript. The IP
+size pass uses the same pinned codecs for NPDU payload metadata, retains upstream
+control/unknown/malformed observations, and handles IPv4 and IPv6 envelopes.
 `src/lib/capture-decoder/provenance.json` records release, source commit and archive
 checksum. The release license accompanies the source archive and browser asset.
-Replace this manifest adaptation with a regular registry dependency when upstream
-provides a portable library feature.
 
 A batch helper uses the same WASM and inference code:
 

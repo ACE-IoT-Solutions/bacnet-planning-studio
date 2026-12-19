@@ -1,14 +1,12 @@
 import { layoutSankey, type SankeyLink, type SankeyNode } from './sankey';
 import type { CaptureFrame, DecodedCapture, IpCaptureAddress, IpCaptureFrame } from './mstp-capture';
+import { protocolName, bvlcLabel, bvlcRejected, malformedCategory, captureProtocolFacts, type CaptureFact } from './capture-protocol';
 export type CaptureScope = 'all' | `mstp:${number}` | `ip:${number}`;
-export interface CapturePlotOptions { includeOther?: boolean; includeControl?: boolean; categories?: 'service' | 'family' | 'message' | 'delivery'; endpointGroup?: 'endpoint' | 'host' | 'network' }
-export interface CaptureTraffic { source: string; category: string; destination: string; count: number; bad: boolean; firstSeen?: number; lastSeen?: number; timestamped?: number }
+export interface CapturePlotOptions { includeOther?: boolean; includeControl?: boolean; includeBvlcControl?: boolean; categories?: 'service' | 'family' | 'message' | 'delivery' | 'bvlc'; endpointGroup?: 'endpoint' | 'host' | 'network' }
+export interface CaptureTraffic { source: string; category: string; destination: string; count: number; bad: boolean; firstSeen?: number; lastSeen?: number; timestamped?: number; facts?: (CaptureFact & { count: number })[]; factsOmitted?: boolean }
 function upstreamServiceLabel(name: string | null | undefined) {
   if (!name?.trim() || /^unknown_(?:unconfirmed|confirmed)_\d+$/i.test(name)) return undefined;
-  const discovery: Record<string, string> = { i_am: 'I-Am', i_have: 'I-Have', who_is: 'Who-Is', who_has: 'Who-Has', who_am_i: 'Who-Am-I', you_are: 'You-Are' };
-  if (discovery[name]) return discovery[name];
-  // Upstream exposes lowercase enum names. Keep BACnet abbreviations readable.
-  return name.split('_').map(word => /^(cov|utc|vt)$/i.test(word) ? word.toUpperCase() : word.charAt(0).toUpperCase() + word.slice(1)).join('');
+  return protocolName(name);
 }
 export function captureScopes(decoded: DecodedCapture) {
   return [{ id: 'all' as CaptureScope, label: 'Entire capture' },
@@ -16,10 +14,12 @@ export function captureScopes(decoded: DecodedCapture) {
     ...(decoded.ipInterfaces ?? []).map(i => ({ id: `ip:${i.id}` as CaptureScope, label: `BACnet/IP interface ${i.id}` }))];
 }
 export function captureCategory(f: CaptureFrame | IpCaptureFrame): string {
-  if (f.malformed) return 'Malformed BACnet APDU';
+  if (f.malformed) return malformedCategory(f);
   if (f.segmented) return 'Segmented BACnet APDUs';
-  if (f.kind === 'error') return 'BACnet Error / Reject / Abort';
-  if (f.kind === 'network') return 'BACnet network messages';
+  if (f.kind === 'error') return f.messageType ? `BACnet ${protocolName(f.messageType)}` : 'BACnet Error / Reject / Abort';
+  if (f.kind === 'network') return f.networkMessageName ? `Network · ${protocolName(f.networkMessageName.toLowerCase())}` : 'BACnet network messages';
+  if (f.kind === 'bvlc') return bvlcLabel('bvlc' in f ? f.bvlc : undefined);
+  if (f.messageType === 'segment-ack') return 'Segment acknowledgments';
   if (f.kind === 'unconfirmed') return upstreamServiceLabel(f.serviceName) ?? ({ 0: 'I-Am', 8: 'Who-Is', 1: 'I-Have', 7: 'Who-Has' } as Record<number, string>)[f.service ?? -1] ?? `Unconfirmed service ${f.service ?? '?'}`;
   if (f.kind === 'request' || f.kind === 'reply') {
     const name = upstreamServiceLabel(f.serviceName) ?? ({ 12: 'ReadProperty', 14: 'ReadPropertyMultiple', 15: 'WriteProperty', 16: 'WritePropertyMultiple', 5: 'SubscribeCOV' } as Record<number, string>)[f.service ?? -1] ?? `Service ${f.service ?? '?'}`;
@@ -36,6 +36,8 @@ function logical(a: IpCaptureAddress) {
     const b = a.mac.match(/../g)!.map(v => parseInt(v, 16));
     return `${b.slice(0, 4).join('.')}:${b[4] * 256 + b[5]}`;
   }
+  if (a.network === null && /^[a-f\d]{6}$/i.test(a.mac)) return `VMAC ${a.mac.match(/../g)!.join(':')}`;
+  if (a.network === null && /^[a-f\d]{36}$/i.test(a.mac)) return `[${a.mac.slice(0,32).match(/.{4}/g)!.join(':')}]:${parseInt(a.mac.slice(32),16)}`;
   return `Network ${a.network ?? '?'} MAC ${a.mac}`;
 }
 export function selectedCaptureFrames(decoded: DecodedCapture, scope: CaptureScope) {
@@ -44,9 +46,15 @@ export function selectedCaptureFrames(decoded: DecodedCapture, scope: CaptureSco
 }
 export function captureTraffic(decoded: DecodedCapture, scope: CaptureScope = 'all', endpoints: 'wire' | 'logical' = 'wire', options: CapturePlotOptions = {}) {
   const selected = selectedCaptureFrames(decoded, scope), rows = new Map<string, CaptureTraffic>();
-  function add(source: string, category: string, destination: string, count = 1, bad = false, time?: number | null) {
-    const key = JSON.stringify([source, category, destination]); const old = rows.get(key);
-    const row = old ?? { source, category, destination, count: 0, bad, timestamped: 0 };
+  function add(source: string, category: string, destination: string, count = 1, bad = false, time?: number | null, facts: CaptureFact[] = []) {
+    const key = JSON.stringify([source, category, destination, bad]); const old = rows.get(key);
+    const row: CaptureTraffic = old ?? { source, category, destination, count: 0, bad, timestamped: 0 };
+    row.bad ||= bad;
+    if (facts.length) {
+      row.facts ??= [];
+      for (const fact of facts) { const old = row.facts.find(v => v.label === fact.label && v.value === fact.value); if (old) old.count += count;
+        else if (row.facts.length < 32) row.facts.push({ ...fact, count }); else row.factsOmitted = true; }
+    }
     row.count += count;
     if (time != null && Number.isFinite(time)) { row.timestamped = (row.timestamped ?? 0) + count; row.firstSeen = Math.min(row.firstSeen ?? time,time); row.lastSeen = Math.max(row.lastSeen ?? time,time); }
     if (!old) rows.set(key,row);
@@ -54,8 +62,10 @@ export function captureTraffic(decoded: DecodedCapture, scope: CaptureScope = 'a
   const control = (f: CaptureFrame | IpCaptureFrame) => 'type' in f && [0,1,2,3,4,7].includes(f.type) && !f.kind;
   const category = (f: CaptureFrame | IpCaptureFrame) => {
     if (!options.categories || options.categories === 'service') return captureCategory(f);
-    if (f.malformed) return 'Malformed BACnet APDUs';
-    if (f.kind === 'error') return 'BACnet Error / Reject / Abort';
+    if (f.malformed) return malformedCategory(f);
+    if (options.categories === 'bvlc') return 'outerSource' in f ? bvlcLabel(f.bvlc) : `Native MS/TP · ${captureCategory(f)}`;
+    if (f.kind === 'error') return captureCategory(f);
+    if (f.kind === 'bvlc') return options.categories === 'family' ? 'BVLC / BBMD management' : bvlcLabel('bvlc' in f ? f.bvlc : undefined);
     if (options.categories === 'delivery') {
       if (control(f)) return 'MS/TP link control';
       const broadcast = 'destinationAddress' in f ? f.broadcastDelivery || f.destinationAddress.kind !== 'station' : f.destination === 255 || f.logicalDestination?.mac === '';
@@ -64,7 +74,7 @@ export function captureTraffic(decoded: DecodedCapture, scope: CaptureScope = 'a
     }
     if (control(f)) return 'MS/TP link control';
     if (f.kind === 'network') return 'BACnet network management';
-    if (options.categories === 'message') return ({ request: 'Confirmed requests', reply: 'Acknowledgments / replies', unconfirmed: 'Unconfirmed services', other: 'Other BACnet APDUs' } as Record<string,string>)[f.kind ?? 'other'];
+    if (options.categories === 'message') return f.messageType && ['simple-ack','complex-ack','segment-ack'].includes(f.messageType) ? protocolName(f.messageType.replaceAll('-', '_')) : ({ request: 'Confirmed requests', reply: 'Acknowledgments / replies', unconfirmed: 'Unconfirmed services', other: 'Other BACnet APDUs' } as Record<string,string>)[f.kind ?? 'other'];
     if (f.kind === 'unconfirmed' && [0,1,7,8].includes(f.service ?? -1)) return 'Device / object discovery';
     if (f.kind === 'unconfirmed' && [6,9].includes(f.service ?? -1)) return 'Time synchronization';
     if ((f.kind === 'unconfirmed' ? [2,11] : [1,5,28]).includes(f.service ?? -1)) return 'COV services';
@@ -88,9 +98,12 @@ export function captureTraffic(decoded: DecodedCapture, scope: CaptureScope = 'a
   for (const f of selected.serial) {
     if (options.includeControl === false && control(f)) continue;
     const address = (mac: number, a: CaptureFrame['logicalSource']) => endpoints === 'logical' && a ? `Network ${a.network ?? '?'} MAC ${a.mac || 'broadcast'}` : `MS/TP ${f.interface} · ${mac === 255 ? 'Broadcast' : `MAC ${mac}`}`;
-    add(grouped(address(f.source, f.logicalSource), f.logicalSource, f.interface), category(f), grouped(address(f.destination, f.logicalDestination), f.logicalDestination, f.interface), 1, !!f.malformed || f.kind === 'error', f.time);
+    add(grouped(address(f.source, f.logicalSource), f.logicalSource, f.interface), category(f), grouped(address(f.destination, f.logicalDestination), f.logicalDestination, f.interface), 1, !!f.malformed || f.kind === 'error', f.time, captureProtocolFacts(f));
   }
-  for (const f of selected.ip) add(grouped(endpoints === 'logical' ? logical(f.sourceAddress) : f.outerSource, f.sourceAddress), category(f), grouped(endpoints === 'logical' ? logical(f.destinationAddress) : f.outerDestination, f.destinationAddress), 1, !!f.malformed || f.kind === 'error', f.time);
+  for (const f of selected.ip) {
+    if (options.includeBvlcControl === false && f.kind === 'bvlc') continue;
+    add(grouped(endpoints === 'logical' ? logical(f.sourceAddress) : f.outerSource, f.sourceAddress), category(f), grouped(endpoints === 'logical' ? logical(f.destinationAddress) : f.outerDestination, f.destinationAddress), 1, !!f.malformed || f.kind === 'error' || bvlcRejected(f), f.time, captureProtocolFacts(f));
+  }
   const excluded = Math.max(0, decoded.totalPackets - decoded.frames.length - (decoded.ipFrames?.length ?? 0));
   if (options.includeOther && scope === 'all' && excluded) add('Unattributed records', 'Other / not decoded or excluded', 'Unattributed destinations', excluded);
   return [...rows.values()];

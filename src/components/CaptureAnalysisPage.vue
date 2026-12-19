@@ -15,10 +15,11 @@
         <section v-if="warnings.length" role="status" aria-label="Capture recovery notices"><AceBadge tone="warning">Capture recovery</AceBadge><ul><li v-for="warning in warnings" :key="warning">{{ warning }}</li></ul></section>
         <p>{{ decoded.invalidPackets }} invalid MS/TP frames · {{ decoded.unsupportedPackets }} other unsupported or damaged records across the file. Other/unclassified records are hidden from the plot by default. Enable the switch below in Entire capture to include them; they cannot be assigned to a selected interface, and some may be damaged BACnet rather than non-BACnet. Raw BACnet/Ethernet and other protocols are not classified by this analysis view.</p>
         <div class="capture-fields"><label>Analysis scope<select v-model="scope" aria-label="Capture analysis scope"><option v-for="item in scopes" :key="item.id" :value="item.id">{{ item.label }}</option></select></label><label>Traffic endpoints<select v-model="endpoints" aria-label="Capture traffic endpoints"><option value="wire">Captured sender / receiver</option><option value="logical">BACnet logical / routed addresses</option></select></label>
-          <label>Traffic categories<select v-model="categories" aria-label="Capture category grouping"><option value="service">Service + request / reply</option><option value="family">Traffic family (reads, writes, discovery…)</option><option value="message">Message type (requests, replies…)</option><option value="delivery">Delivery (local / routed, unicast / broadcast)</option></select></label>
+          <label>Traffic categories<select v-model="categories" aria-label="Capture category grouping"><option value="service">Service + request / reply</option><option value="family">Traffic family (reads, writes, discovery…)</option><option value="message">Message type (requests, replies…)</option><option value="delivery">Delivery (local / routed, unicast / broadcast)</option><option value="bvlc">BVLC function / IP envelope</option></select></label>
           <label>Endpoint grouping<select v-model="endpointGroup" aria-label="Capture endpoint grouping"><option value="endpoint">Individual endpoints</option><option value="host">Hosts / stations (combine UDP ports)</option><option value="network">BACnet networks / IPv4 /24 address groups</option></select></label>
         </div>
-        <div class="capture-filters"><AceCheckbox v-model="includeControl" label="Include MS/TP control frames" description="Token passing, Poll For Master, test frames and Reply Postponed." /><AceCheckbox v-model="includeOther" label="Show non-BACnet / unclassified records" :disabled="scope !== 'all'" description="Includes records the decoder excluded. Some may be damaged BACnet; source/interface attribution is unavailable." /></div>
+        <div class="capture-filters"><AceCheckbox v-model="includeControl" label="Include MS/TP control frames" description="Token passing, Poll For Master, test frames and Reply Postponed." /><AceCheckbox v-model="includeBvlcControl" label="Include BVLC control messages" description="BBMD tables, foreign-device registration, results and address resolution. Application packets keep their BVLC envelopes." /><AceCheckbox v-model="includeOther" label="Show non-BACnet / unclassified records" :disabled="scope !== 'all'" description="Includes records the decoder excluded. Some may be damaged BACnet; source/interface attribution is unavailable." /></div>
+        <p>BVLC controls are BACnet traffic and are included by default. Pin a flow element to inspect captured result codes, registration TTLs, table entries, forwarded origins and IPv6 VMACs. The BVLC view counts each packet once by its outer envelope; it does not add a second copy of application traffic.</p>
         <p v-if="endpointGroup === 'network'">BACnet network grouping uses routed NPDU network numbers when logical endpoints are selected. IPv4 /24 groups are address buckets, not inferred subnet masks; native MS/TP endpoints group by capture interface.</p>
       </div>
       <p class="plot-hint">Plot filters and grouping affect this observed-traffic view only. Diagram and simulator previews keep the decoded observations available for review.</p>
@@ -59,14 +60,14 @@ import type { DiagramProject } from '../lib/network-diagram';
 import { mstpFilename, type MstpConfig } from '../lib/mstp-config';
 const { decoded, filename, sha256, busy, error, read, clear, cancel } = useCaptureSession();
 const scope = ref<CaptureScope>('all'), endpoints = ref<'wire' | 'logical'>('wire'), cidr = ref(24), notice = ref('');
-const includeOther = ref(false), includeControl = ref(true);
+const includeOther = ref(false), includeControl = ref(true), includeBvlcControl = ref(true);
 const categories = ref<NonNullable<CapturePlotOptions['categories']>>('service'), endpointGroup = ref<NonNullable<CapturePlotOptions['endpointGroup']>>('endpoint');
 watch(decoded, () => { scope.value = 'all'; notice.value = ''; includeOther.value = false; });
 const scopes = computed(() => decoded.value ? captureScopes(decoded.value) : []);
 const selected = computed(() => decoded.value ? selectedCaptureFrames(decoded.value, scope.value) : { serial: [], ip: [] });
 const timeRange = computed(() => decoded.value ? captureTimeRange(decoded.value,scope.value) : null);
 const warnings = computed(() => decoded.value ? captureRecoveryWarnings(decoded.value) : []);
-const traffic = computed(() => decoded.value ? captureTraffic(decoded.value, scope.value, endpoints.value, { includeOther: includeOther.value, includeControl: includeControl.value, categories: categories.value, endpointGroup: endpointGroup.value }) : []);
+const traffic = computed(() => decoded.value ? captureTraffic(decoded.value, scope.value, endpoints.value, { includeOther: includeOther.value, includeControl: includeControl.value, includeBvlcControl: includeBvlcControl.value, categories: categories.value, endpointGroup: endpointGroup.value }) : []);
 const diagramPreview = computed(() => {
   if (!decoded.value) return { project: null, error: '' };
   try { return { project: captureDiagram(decoded.value, filename.value, scope.value, cidr.value), error: '' }; }
